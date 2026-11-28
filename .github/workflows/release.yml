@@ -1,0 +1,100 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'cognelis/jira-cli' && !github.event.deleted
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Check tag and package identity
+        run: |
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const pkg = require('./package.json');
+          assert.equal(process.env.GITHUB_REF_NAME, 'v' + pkg.version);
+          assert.equal(pkg.name, '@cognelis/jira-cli');
+          assert.equal(pkg.repository.url, 'git+https://github.com/' + process.env.GITHUB_REPOSITORY + '.git');
+          JS
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.2
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - name: Pack, install and test the release tarball
+        run: TESTED_PACKAGE_DIR="$RUNNER_TEMP" npm run test:package
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Start the packaged CLI on the oldest supported LTS
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lts" --offline --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/cognelis-jira-cli-*.tgz
+          test "$("$RUNNER_TEMP/lts/node_modules/.bin/jira-cli" --version --format text)" = "jira-cli ${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: npm-package
+          path: ${{ runner.temp }}/cognelis-jira-cli-*.tgz
+          if-no-files-found: error
+
+  github-release:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: npm-package
+      - name: Release the verified tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          file="cognelis-jira-cli-${tag#v}.tgz"
+          if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            gh release create "$tag" --verify-tag --draft --title "$tag" --generate-notes
+            draft=true
+          fi
+          if [[ "$draft" == true ]]; then
+            gh release upload "$tag" "$file" --clobber
+            gh release edit "$tag" --draft=false
+          else
+            gh release download "$tag" --pattern "$file" --dir "$RUNNER_TEMP"
+            cmp "$file" "$RUNNER_TEMP/$file"
+          fi
+
+  npm:
+    needs: github-release
+    if: vars.NPM_TRUSTED_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: npm-package
+      - name: Publish the verified tarball through npm trusted publishing
+        run: npm publish "./cognelis-jira-cli-${GITHUB_REF_NAME#v}.tgz" --access public --registry=https://registry.npmjs.org --provenance

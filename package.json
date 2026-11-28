@@ -1,0 +1,44 @@
+{
+  "name": "@cognelis/jira-cli",
+  "version": "0.6.0",
+  "description": "Read Jira issues, comments and JQL results from Data Center and Cloud",
+  "type": "module",
+  "license": "MIT",
+  "author": "dnvyrn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cognelis/jira-cli.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "bin": {
+    "jira-cli": "bin/jira-cli.mjs"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "docs"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun test && python3 scripts/release.py check",
+    "test:package": "node scripts/package-smoke.mjs",
+    "test:live": "node scripts/live-smoke.mjs",
+    "prepack": "bun run build",
+    "prepublishOnly": "bun run check && npm run test:package"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "7.0.2"
+  }
+}
