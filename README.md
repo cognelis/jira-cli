@@ -49,6 +49,8 @@ Issue commands also accept an issue ID or a same-site browse URL. JSON preserves
 
 ## Output, pagination and errors
 
+Cloud ADF status labels are included in readable text and Markdown. For structured attributes such as color, read JSON.
+
 Terminals default to text, pipes and files to JSON. Use `--format json` for the versioned envelope, `--format ndjson` for lists, or `--format markdown` for issue details. A successful `--out` atomically replaces its target. An API failure preserves the existing file. NDJSON writes one record per line and pagination notices to stderr after the operation succeeds.
 
 A list returns one page by default. `--limit` sets page size (1–100); use `--all` to follow pages or pass the complete opaque `data.nextCursor` to `--cursor` with the same query, fields and connection. The default limit for automatic traversal is 100 pages (`--max-pages` accepts 1–1000). Reaching the cap fails without emitting partial results. Large queries can be consumed one page at a time. The Data Center project list is unpaged.

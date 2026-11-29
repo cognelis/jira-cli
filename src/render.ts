@@ -8,6 +8,7 @@ export function adfText(value: unknown, depth = 0): string {
   const n = value as Record<string, unknown>;
   const attrs = n.attrs && typeof n.attrs === 'object' ? n.attrs as Record<string, unknown> : {};
   if (n.type === 'text') return clean(String(n.text ?? ''));
+  if (n.type === 'status' && typeof attrs.text === 'string' && attrs.text.trim()) return clean(attrs.text);
   if (n.type === 'hardBreak') return '\n';
   if (n.type === 'mention') return clean(String(attrs.text ?? attrs.id ?? '@mention'));
   if (n.type === 'emoji') return clean(String(attrs.text ?? attrs.shortName ?? ''));

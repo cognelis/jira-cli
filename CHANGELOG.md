@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Render the text of Cloud ADF status nodes in issue and comment views and Markdown exports.
+
 - Ship an offline Jira Agent Skill (`jira-cli skills show`) and linked English and Simplified Chinese guides.
 
 ## [0.6.0] - 2026-11-28

@@ -147,3 +147,11 @@ test('offline completion uses CLI context and the selected config for profile na
     expect((await invoke(['completion', 'zsh'], false)).out).toStartWith('#compdef jira-cli');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+
+test('Cloud status lozenges keep their visible label in readable issue and comment views', () => {
+  const body = {type: 'doc', content: [{type: 'paragraph', content: [
+    {type: 'text', text: 'Review: '}, {type: 'status', attrs: {text: 'Approved', color: 'green'}},
+  ]}]};
+  expect(humanOutput('issue get', {key: 'DEMO-1', fields: {description: body}})).toContain('Review: Approved');
+  expect(humanOutput('comment list', {items: [{id: '1', body}]})).toContain('Review: Approved');
+});
