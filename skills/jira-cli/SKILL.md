@@ -1,5 +1,6 @@
 ---
 name: jira-cli
+version: 0.7.0
 description: Read Jira issues, comments, attachments and JQL search results with the jira-cli executable using an explicitly selected Jira profile. Use for Jira Data Center or Cloud CLI tasks and structured output.
 ---
 

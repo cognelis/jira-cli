@@ -1,6 +1,6 @@
 {
   "name": "@cognelis/jira-cli",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Read Jira issues, comments and JQL results from Data Center and Cloud",
   "type": "module",
   "license": "MIT",
