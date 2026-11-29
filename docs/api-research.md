@@ -60,3 +60,5 @@ Data Center / Server 8.14+ 支持 PAT，按 Bearer 发送，实际可用性取�
 6. [Cloud REST v3](https://developer.atlassian.com/cloud/jira/platform/rest/v3/)：ADF 的使用范围。
 
 模拟服务能验证客户端契约，不能证明某个实际部署提供相同版本、认证或定制字段。
+
+`skills show` reads the packaged Agent Skill locally and returns Markdown on stdout. It does not resolve a Jira connection or call a REST endpoint.

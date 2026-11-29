@@ -34,6 +34,7 @@ try {
   const [pack] = packages;
   assert.equal(pack.name, '@cognelis/jira-cli');
   assert(pack.files.some(f => f.path === 'dist/cli.js'));
+  assert(pack.files.some(f => f.path === 'skills/jira-cli/SKILL.md'));
   assert(pack.files.some(f => f.path === 'bin/jira-cli.mjs'));
   assert(pack.files.every(f => !/^(src|tests|node_modules)\//.test(f.path)));
   assert(pack.files.every(f => !/\.env|config\.json|token/.test(f.path)));
@@ -53,6 +54,7 @@ try {
   async function run(args, overrides = {}) { return exec(process.execPath, [...preload, bin, ...args], { env: { ...env, ...overrides }, cwd: temporary, timeout: 10000 }); }
   async function data(args, overrides) { return JSON.parse((await run(args, overrides)).stdout).data; }
   assert.equal((await data(['version'])).version, JSON.parse(await readFile(join(root, 'package.json'))).version);
+  assert.equal((await run(['skills', 'show'])).stdout, await readFile(join(root, 'skills/jira-cli/SKILL.md'), 'utf8'));
   const help = (await run(['--help'])).stdout;
   assert(help.includes('issue get') && help.includes('jira-cli init'));
   assert((await run(['completion', 'zsh'])).stdout.startsWith('#compdef jira-cli'));

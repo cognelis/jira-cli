@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Ship an offline Jira Agent Skill (`jira-cli skills show`) and linked English and Simplified Chinese guides.
+
 ## [0.6.0] - 2026-11-28
 
 ### Changed

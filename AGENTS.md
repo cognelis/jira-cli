@@ -11,3 +11,7 @@
   product increment before delivery unless the user asks for an unreleased draft.
 - Do not commit, tag, push, publish, modify real Jira issues or install global
   credentials without authorization. New local git initialization is permitted.
+
+## Bilingual README
+
+Keep the English `README.md` and Simplified Chinese `README.zh-CN.md` linked to each other. Update both when installation, commands, or examples change.

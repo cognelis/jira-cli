@@ -22,7 +22,8 @@
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "docs"
+    "docs",
+    "skills"
   ],
   "engines": {
     "node": ">=22"

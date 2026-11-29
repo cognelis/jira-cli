@@ -141,3 +141,12 @@ describe('readable rendering', () => {
     expect(adfText('a\u001b[31mb')).not.toContain('\u001b');
   });
 });
+
+test('bundled Jira Skill is available offline without loading profile configuration', async () => {
+  await writeFile(env.JIRA_CONFIG!, 'invalid JSON');
+  const result = await cli(['skills', 'show']);
+  expect(result.code).toBe(0);
+  expect(result.stdout).toBe(await readFile(new URL('../skills/jira-cli/SKILL.md', import.meta.url), 'utf8'));
+  expect(result.stdout).toContain('comment list');
+  expect(result.stderr).toBe('');
+});

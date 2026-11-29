@@ -20,6 +20,7 @@ fi
 const enums: Record<string, string[]> = { auth: ['basic', 'bearer', 'none'], flavor: ['cloud', 'datacenter'] };
 const lists = ['search', 'comment list', 'attachment list', 'project list', 'field list', 'issue transitions', 'profile list'];
 const descriptions: Record<string, string> = {
+  skills: '查看 Agent Skill', 'skills show': '输出内置 Skill 的 Markdown',
   issue: '查看任务', 'issue get': '查看任务详情', 'issue transitions': '列出可用的状态流转',
   comment: '查看评论', 'comment list': '列出任务评论', attachment: '查看附件', 'attachment list': '列出附件元数据',
   project: '查看项目', 'project list': '列出项目', 'project get': '查看项目详情',
@@ -44,7 +45,7 @@ export function formats(command: string): string[] {
 export function commandGlobals(command: string, globals: string[]): string[] {
   if (command.startsWith('profile ')) return ['config', 'format', 'out'];
   if (command === 'init') return ['config', 'format'];
-  return command === 'completion' ? [] : globals;
+  return command === 'completion' || command === 'skills show' ? [] : globals;
 }
 
 export async function suggestions(words: string[], env: NodeJS.ProcessEnv, commands: Record<string, { args: number; options: string[] }>, globals: string[], strings: string[], describe = false) {

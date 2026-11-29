@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { CliError, clean, items, object } from './errors';
 import { atomicWrite, checkName, configPath, connection, inferFlavor, profile, readConfig, updateConfig, stringFlag, type Profile, type Flags } from './config';
@@ -13,6 +14,7 @@ import manifest from '../package.json';
 const globals = ['config', 'profile', 'base-url', 'flavor', 'auth', 'username', 'token-file', 'timeout', 'retries', 'format', 'out'];
 const pagination = ['limit', 'cursor', 'all', 'max-pages'];
 const commands: Record<string, { args: number; options: string[]; usage: string }> = {
+  'skills show': { args: 0, options: [], usage: 'skills show  (print the bundled Agent Skill as Markdown, offline)' },
   'completion': { args: 1, options: [], usage: 'completion zsh  (print shell completion script)' },
   'init': { args: 0, options: [], usage: 'init  (macOS: enter a Jira URL and profile name, verify login and save to Keychain)' },
   'issue get': { args: 1, options: ['fields', 'expand'], usage: 'issue get <KEY|ID|URL> [--fields summary,description] [--expand names] [--format markdown]' },
@@ -89,6 +91,10 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
     }
     const { command, args, flags } = parse(argv);
     if (command === 'help') { io.out(help()); return 0; }
+    if (command === 'skills show') {
+      io.out(await readFile(new URL('../skills/jira-cli/SKILL.md', import.meta.url), 'utf8'));
+      return 0;
+    }
     if (command === 'completion') {
       if (args[0] !== 'zsh') throw new CliError('INVALID_ARGUMENT', 'Usage: jira-cli completion zsh');
       io.out(zshCompletion);
