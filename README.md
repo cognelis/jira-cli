@@ -6,14 +6,31 @@ Read Jira issues, comments, projects, and JQL results from a terminal or CI. The
 
 ## Quick start
 
-Install with Node.js 22 or newer. On macOS, run the interactive setup, enter your Jira URL, choose a profile name, and enter your username and Jira token at the masked prompt. The CLI verifies your identity before saving the token to Keychain. Replace the example issue key with one you can read.
+Install with Node.js 22 or newer.
 
 ```sh
 npm install -g @cognelis/jira-cli
+jira-cli --version
+```
+
+Before connecting, you can [generate an offline request plan](#offline-preview-and-file-output) without a profile or credentials.
+
+On macOS, run the interactive setup, enter your Jira URL, choose a profile name, and enter your username and Jira token at the masked prompt. The CLI verifies your identity before saving the token to Keychain. Replace the example issue key with one you can read.
+
+```sh
 jira-cli init
 jira-cli doctor
 jira-cli issue get DEMO-101
 ```
+
+### Scripting quick reference
+
+| Command | Result to read |
+| --- | --- |
+| `jira-cli --version` | Bare package version. |
+| `jira-cli version --json` | Package version in `.data.version`. |
+| `jira-cli profile list --json`, `jira-cli config show --json` | An empty configuration returns `.data.current` as `null` and `.data.profiles` as `[]`. |
+| `jira-cli skills status --json` | Read `.data[].status` for each installation. A `missing` entry can accompany exit code 0 when inspection succeeds. |
 
 ## Authentication and profiles
 
@@ -26,10 +43,16 @@ Cloud generally uses Basic authentication with an account email and API token. D
 ```sh
 jira-cli profile add cloud --base-url https://api.atlassian.com/ex/jira/CLOUD_ID \
   --site-url https://example.atlassian.net --flavor cloud --auth basic --username me@example.com
+# Skip login if CI already injects JIRA_TOKEN.
+jira-cli --profile cloud auth login
 jira-cli --profile cloud whoami
 ```
 
 Replace `CLOUD_ID` with your Cloud ID. The CLI recognizes `*.atlassian.net` and `api.atlassian.com` as Cloud. Select `--flavor cloud` explicitly for a custom Cloud domain. Settings resolve from command arguments, environment, saved profile, then defaults. Override the config path with `--config FILE` or `JIRA_CONFIG`. Use `JIRA_PROFILE` to select a profile by environment.
+
+### Connection diagnostics
+
+`jira-cli doctor --json` writes `.data.healthy` and `.data.checks` to stdout even when a check fails. With `--out-file report.json`, a failed check leaves the previous file intact, keeps stdout empty, and writes the error to stderr. Check the exit code in either case.
 
 ## Read issues
 
@@ -53,9 +76,9 @@ Cloud ADF status labels are included in readable text and Markdown. For structur
 
 Terminals default to text, pipes and files to JSON. Use `--format json` for the versioned envelope, `--format ndjson` for lists, or `--format markdown` for issue details. A successful `--out` atomically replaces its target. An API failure preserves the existing file. NDJSON writes one record per line and pagination notices to stderr after the operation succeeds.
 
-A list returns one page by default. `--limit` sets page size (1–100); use `--all` to follow pages or pass the complete opaque `data.nextCursor` to `--cursor` with the same query, fields and connection. The default limit for automatic traversal is 100 pages (`--max-pages` accepts 1–1000). Reaching the cap fails without emitting partial results. Large queries can be consumed one page at a time. The Data Center project list is unpaged.
+A list returns one page by default. `--limit` sets page size (1–100); use `--all` to follow pages or pass the complete opaque `data.nextCursor` to `--cursor` with the same query, fields and connection. The default limit for automatic traversal is 100 pages (`--max-pages` accepts 1–1000). If more pages remain at the cap, the command exits 5 (`PAGE_LIMIT`), emits no partial list and preserves any existing output file. Large queries can be consumed one page at a time. The Data Center project list is unpaged.
 
-Errors go to stderr. Exit codes are 0 for success, 2 for arguments/configuration/local files, 3 for authentication or permission, 4 for network failures, and 5 for server, protocol or pagination failures. Network errors distinguish DNS, timeout, TLS and connection problems. Requests have a 10 MiB response limit and a configurable timeout (`--timeout` or `JIRA_TIMEOUT`). Transient HTTP failures use bounded retries. The client rejects cross-site issue URLs, redirects and plain HTTP except on loopback.
+Errors go to stderr. Exit codes are 0 for success, 2 for invalid arguments or local file operations, 3 for a missing profile, invalid saved configuration, authentication or permission errors, 4 for network failures, and 5 for server, protocol or pagination failures. Network errors distinguish DNS, timeout, TLS and connection problems. Requests have a 10 MiB response limit and a configurable timeout (`--timeout` or `JIRA_TIMEOUT`). Transient HTTP failures use bounded retries. The client rejects cross-site issue URLs, redirects and plain HTTP except on loopback.
 
 ## Agent Skill and shell completion
 
@@ -82,3 +105,19 @@ npm run test:live -- --profile work --issue DEMO-101 --extended
 The live script uses the selected Jira profile. Its six base checks cover doctor, issue details, exact search, comments, attachment metadata and Markdown. Extended mode checks one-comment pages (choose an issue with 2–5 visible comments) and metadata from another accessible issue with an attachment. A mocked transport package check is available via `npm run test:package -- --mock-transport`. Only the live script verifies a real Jira instance.
 
 [API design](docs/api-research.md) · [Contributing and releases](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Prior live results](docs/iteration-2.md)
+
+## Offline preview and file output
+
+Preview the request offline.
+
+```sh
+jira-cli --dry-run search 'project = DEMO' --limit 20 --out-file plan.json
+```
+
+With a configured connection, run the query and save its result.
+
+```sh
+jira-cli search 'project = DEMO' --limit 20 --out-file result.json
+```
+
+For Tab completion, see [Agent Skill and shell completion](#agent-skill-and-shell-completion).

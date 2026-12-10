@@ -9,16 +9,37 @@ Node.js 22+ 运行，零运行时依赖。优先满足“读取 Jira 需求/缺�
 
 ## 快速开始
 
-使用 Node.js 22 或更高版本。在 macOS 终端运行 `init` 后，可直接用已激活的 profile 读取自己有权限的任务。其他平台按下文配置环境变量或专属凭据文件。
+使用 Node.js 22 或更高版本。
 
 ```sh
 npm install -g @cognelis/jira-cli
+jira-cli --version
+```
+
+连接前可以先[生成离线请求计划](#离线预览与文件导出)，无需配置 profile 或凭据。
+
+在 macOS 终端运行 `init` 后，可直接用已激活的 profile 读取自己有权限的任务。其他平台按下文配置环境变量或专属凭据文件。
+
+```sh
 jira-cli init
 jira-cli doctor
 jira-cli issue get DEMO-101
 ```
 
-将 `DEMO-101` 换成自己的任务号。运行 `jira-cli skills show` 可离线读取随包提供的 Agent Skill；如需安装，可将其标准输出保存到所用 Agent 的 `skills/jira-cli/SKILL.md`。
+将 `DEMO-101` 换成自己的任务号。
+
+### 脚本速查
+
+| 命令 | 脚本读取的结果 |
+| --- | --- |
+| `jira-cli --version` | 仅包版本号。 |
+| `jira-cli version --json` | 包版本号在 `.data.version`。 |
+| `jira-cli profile list --json`、`jira-cli config show --json` | 空配置的 `.data.current` 为 `null`，`.data.profiles` 为 `[]`。 |
+| `jira-cli skills status --json` | 逐项读取 `.data[].status`。检查成功返回 0，其中仍可有 `missing` 项。 |
+
+## Agent Skill
+
+运行 `jira-cli skills show` 可离线读取随包提供的 Agent Skill；如需安装，可将其标准输出保存到所用 Agent 的 `skills/jira-cli/SKILL.md`。
 
 ## 安装与开发
 
@@ -92,6 +113,10 @@ HTTP 401 的错误提示包含本次请求的认证模式。
 支持原生 PAT 的其他 Jira Server / Data Center 实例可使用 `--auth bearer`。
 [Atlassian PAT 版本说明](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)
 
+### 连接诊断
+
+即使检查失败，`jira-cli doctor --json` 也会在 stdout 输出 `.data.healthy` 和 `.data.checks`。若指定 `--out-file report.json`，检查失败时保留旧文件，stdout 为空，错误写入 stderr。两种用法都应检查退出码。
+
 ## Cloud
 
 Cloud 使用账号邮箱和 API token：
@@ -104,6 +129,8 @@ Cloud 使用账号邮箱和 API token：
 ```sh
 jira-cli config set cloud --base-url https://example.atlassian.net \
   --flavor cloud --auth basic --username me@example.com
+# CI 已注入 JIRA_TOKEN 时可跳过登录。
+jira-cli --profile cloud auth login
 jira-cli --profile cloud whoami
 ```
 
@@ -115,6 +142,9 @@ jira-cli config set cloud-scoped \
   --base-url https://api.atlassian.com/ex/jira/CLOUD_ID \
   --site-url https://example.atlassian.net \
   --flavor cloud --auth basic --username me@example.com
+# CI 已注入 JIRA_TOKEN 时可跳过登录。
+jira-cli --profile cloud-scoped auth login
+jira-cli --profile cloud-scoped whoami
 ```
 
 OAuth 交互登录、自动发现 Cloud ID 和写操作不在本版范围内。
@@ -166,7 +196,7 @@ Cloud ADF 状态标签会在文本和 Markdown 中保留可见文字；读取颜
 
 单次列表默认读一页，`--limit` 是每页请求条数（1–100），不是总条数上限。
 `--all` 持续读取，默认最多 100 页，可设置 `--max-pages 1..1000`。
-达到页数限制会报错，**不把部分结果伪装为完整结果**，也不输出部分业务数据。
+达到上限时若仍有下一页，命令退出 5（`PAGE_LIMIT`），不输出部分列表，并保留已有的导出文件。
 多页数据暂存在内存，较大查询应逐页消费。查询期间 Jira 内容变化可能造成分页漂移；
 CLI 不提供快照一致性，也不会按 key 去重掩盖变化。
 
@@ -189,7 +219,7 @@ Data Center 项目列表接口本身不分页，返回全部可见项目，分�
 `--out` 原子替换目标文件，成功后 stdout 返回保存信息；API 失败不覆盖已有文件。
 
 文本模式在 stderr 显示错误码和处理提示；JSON 模式的失败只在 stderr 输出 `{schemaVersion:1,ok:false,error:{code,message,hint?,status?,reason?}}`。
-退出码：0 成功，2 参数/配置/本地文件错误，3 认证或权限错误，4 网络错误，5 服务端/协议/分页错误。
+退出码：0 成功，2 表示未知选项等用法错误或本地文件操作错误，3 表示缺少 profile、已保存的配置无效、认证或权限错误，4 网络错误，5 服务端/协议/分页错误。
 网络失败保留 `code=NETWORK_ERROR` 和退出码 4，另用 `reason` 区分 `dns`、`timeout`、
 `tls`、`connection` 或无法分类的 `network`。只依据已知异常代码分类，不输出原始异常内容。
 
@@ -251,3 +281,19 @@ npm run test:live -- --profile work --issue DEMO-101 --extended
 精确搜索必须只返回详情对应的任务 key。命令失败或内容校验失败时，会标记具体步骤并以非零状态退出；不因模拟测试通过而跳过真实验证。
 为了限制真实服务调用，每请求超时 10 秒、不自动重试，评论最多读取 5 页；超过页数限制
 会明确失败，可另用 `comment list --all --max-pages N` 按需检查该任务。
+
+## 离线预览与文件导出
+
+离线生成请求计划。
+
+```sh
+jira-cli --dry-run search 'project = DEMO' --limit 20 --out-file plan.json
+```
+
+配置连接后，执行实际查询并保存结果。
+
+```sh
+jira-cli search 'project = DEMO' --limit 20 --out-file result.json
+```
+
+Tab 补全配置见[zsh 自动补全](#zsh-自动补全)。
