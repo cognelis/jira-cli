@@ -2,6 +2,60 @@
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-11-30
+
+- Ship the agent Skill in English for both Codex and Claude. The completion language setting continues to control shell descriptions.
+
+## [0.12.0] - 2026-11-30
+
+### Added
+
+- Select `keychain` or private plaintext `file` storage for new logins. Changing the default keeps existing credentials bound to their current backend. Pass `--migrate` to copy, verify and switch managed tokens together. External token files and environment credentials stay externally managed. Confirm the file store in an interactive terminal.
+- Interactive initialization defaults to both Skill targets and accepts `skip`. If optional Skill installation fails, the saved connection remains active and a warning gives the retry command.
+- Skill status reports unreadable files. Installation inspects all selected targets first, rejects symlinked managed directories and files, and preserves additional user files. The bundled guide and both READMEs cover credential migration, retry and maintenance.
+- Align English and Chinese zsh descriptions for common commands, options, configuration keys, output formats and Skill targets. Enum descriptions are display-only.
+
+- Install the bundled Skill as a local Codex or Claude plugin from the checkout. Both plugins use the same canonical Markdown as the CLI.
+
+## [0.11.0] - 2026-11-30
+
+### Changed
+
+- Align machine results with the other CLIs. Migrate numeric output schema 1 and `ok` to string `schemaVersion: "1"`, dotted `command`, `data`, `meta.warnings`, structured stderr and exit codes. Read named rows from `data.profiles[]` and selection from `data.current`. The local config file keeps its existing schema.
+- Generic `--out-file` now silently exports any public command, including completion scripts and Skill Markdown. Existing `--out` keeps its file receipt. Add `--config-file`, `--json`, `--output raw|text` and `--timeout-seconds`; standalone version flags print the bare version.
+- In Skill installation and status results, `path` identifies the Skill directory. Use `filePath` to read the Markdown file directly. File differences are relative to the directory.
+- New profiles support dots and descriptions. Select a default explicitly after adding one or pass `--activate`. Removing the current profile clears the selection. Missing profiles and corrupt configurations now exit with code 3.
+
+### Added
+
+- Diagnostic reports include checks for configuration, server information and identity. Read the `doctor` report on stdout and check its exit code, including on failed checks.
+- Named interactive initialization, retry/edit/cancel on verification failure, a choice of Skill installation targets, and `auth login --token-stdin [--no-verify]` for existing macOS profiles.
+- `config set default-profile NAME`, installed and bundled Skill versions, and offline previews independent of a corrupt implicit configuration.
+
+## [0.10.0] - 2026-11-30
+
+### Added
+
+- Choose English (default) or Chinese completion descriptions during `init`, or change them with `config set language en|zh`.
+
+## [0.9.1] - 2026-11-30
+
+### Fixed
+
+- Show each zsh completion candidate on its own line, including enum values and saved profiles. Expand the bundled Skill with examples for selecting a target, reading data, pagination, export, and troubleshooting.
+
+## [0.9.0] - 2026-11-30
+
+### Added
+
+- Preview data requests without credentials and save output with --out-file (alias of --out). Group described zsh candidates and add PowerShell and Elvish completion.
+
+## [0.8.0] - 2026-11-30
+
+### Added
+
+- Add Skill installation and status, profile update/remove, auth login/check/logout, config path, scoped help, Bash/Fish completion and --output/--raw. Keep skills show available as skill show.
+
 ## [0.7.0] - 2026-11-29
 
 ### Changed

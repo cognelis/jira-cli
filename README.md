@@ -23,6 +23,21 @@ jira-cli doctor
 jira-cli issue get DEMO-101
 ```
 
+## Everyday CLI commands
+
+| Task | Commands |
+|---|---|
+| Get help or the version | `help`, `help profile`, `version`, `--version` |
+| Set up and diagnose | `init`, `doctor` |
+| Manage a profile | `profile add/update/list/show/use/remove` |
+| Check authentication | `auth status` inspects local settings. `auth check` verifies identity with the service. Use `auth login/logout` to manage the saved credential. |
+| Inspect configuration | `config path`, `config show`, `config use NAME`, `config set` (settings vary by CLI) |
+| Read or maintain the Agent Skill | `skill show` prints bundled Markdown. `skill status/install --target codex\|claude\|all` inspects or refreshes installed copies. The plural `skills` works too. |
+
+Prefix each command with `jira-cli`. For example, `jira-cli skill show` works before login. Use `jira-cli profile list --output json` in a script and `jira-cli completion zsh` for shell completion.
+
+`auth login --profile NAME` prompts for the saved profile’s Basic or Bearer credential. Changing its host or login identity detaches the old credential. Logout leaves externally managed files and environment variables intact. Use `--raw` to emit only the JSON data. Use `completion bash`, `completion fish`, or `completion zsh` for your shell.
+
 ### Scripting quick reference
 
 | Command | Result to read |
@@ -38,7 +53,20 @@ List saved connections with `jira-cli profile`, inspect one with `profile show N
 
 On other platforms or in CI, inject a dedicated Jira token using `JIRA_TOKEN` or set `JIRA_TOKEN_FILE` to an absolute path to a regular, owner-only (0600) file. Set `JIRA_BASE_URL`, `JIRA_FLAVOR`, `JIRA_AUTH` and, for Basic authentication, `JIRA_USERNAME`. Keep secrets in the runner's secret store. The CLI accepts no token argument. Configure a profile for each site so credentials stay bound to the intended host.
 
-Cloud generally uses Basic authentication with an account email and API token. Data Center may use Bearer with a native personal access token. The interactive macOS setup verifies Basic authentication. For a scoped Cloud token, configure the gateway URL and the corresponding browser site:
+### Choosing and migrating credential storage
+
+`jira-cli config show --json` reports the default in `data.credentialStore`. Each saved profile has its own `credentialStore`, or `null` when it has no managed credential. The default is `keychain` (macOS). In an interactive terminal on a POSIX system, choose `file` if owner-only plaintext storage is appropriate. Confirm the prompt yourself. Managed files are stored in `<config-file>.credentials/` with mode 0600 under a 0700 directory.
+
+```sh
+jira-cli config set credential-store file
+jira-cli auth login --profile work
+jira-cli config set credential-store keychain --migrate
+jira-cli --profile work auth status
+```
+
+Changing the default applies to future logins. Existing managed tokens keep using their saved backend until you request `--migrate`. Migration verifies each new copy before switching profiles, then removes retired copies. It preserves the current profile. An interrupted cleanup can be retried by repeating the configuration command after restoring store access. The receipt includes `credentialStore` and the count `migrated`. JIRA_TOKEN, JIRA_TOKEN_FILE and user-supplied token files stay externally managed. `auth status` only inspects the effective source. Use `auth check` to verify identity with Jira.
+
+Cloud generally uses Basic authentication with an account email and API token. Data Center may use Bearer with a native personal access token. On macOS, `init [NAME]` selects an existing or new profile, completion language, and optional Skill target (both agents by default, or choose `skip`). If optional Skill installation fails after login, the profile stays active. The warning gives the exact `skills install --target` command to retry. It verifies the account before saving, offers retry or edit on failure, and activates the saved profile. New sites use Basic authentication. Existing Bearer profiles retain their authentication mode. For an existing profile use `auth login --profile NAME --token-stdin` to pipe a single token into the selected managed store, optionally with `--no-verify`. Saved Basic profiles need a username. For a scoped Cloud token, configure the gateway URL and the corresponding browser site:
 
 ```sh
 jira-cli profile add cloud --base-url https://api.atlassian.com/ex/jira/CLOUD_ID \
@@ -48,7 +76,7 @@ jira-cli --profile cloud auth login
 jira-cli --profile cloud whoami
 ```
 
-Replace `CLOUD_ID` with your Cloud ID. The CLI recognizes `*.atlassian.net` and `api.atlassian.com` as Cloud. Select `--flavor cloud` explicitly for a custom Cloud domain. Settings resolve from command arguments, environment, saved profile, then defaults. Override the config path with `--config FILE` or `JIRA_CONFIG`. Use `JIRA_PROFILE` to select a profile by environment.
+Replace `CLOUD_ID` with your Cloud ID. The CLI recognizes `*.atlassian.net` and `api.atlassian.com` as Cloud. Select `--flavor cloud` explicitly for a custom Cloud domain. Settings resolve from command arguments, environment, saved profile, then defaults. Override the config path with `--config-file FILE`, `--config FILE` or `JIRA_CONFIG`. Use `JIRA_PROFILE` to select a profile by environment.
 
 ### Connection diagnostics
 
@@ -80,15 +108,33 @@ A list returns one page by default. `--limit` sets page size (1–100); use `--a
 
 Errors go to stderr. Exit codes are 0 for success, 2 for invalid arguments or local file operations, 3 for a missing profile, invalid saved configuration, authentication or permission errors, 4 for network failures, and 5 for server, protocol or pagination failures. Network errors distinguish DNS, timeout, TLS and connection problems. Requests have a 10 MiB response limit and a configurable timeout (`--timeout` or `JIRA_TIMEOUT`). Transient HTTP failures use bounded retries. The client rejects cross-site issue URLs, redirects and plain HTTP except on loopback.
 
-## Agent Skill and shell completion
+## Agent Skill
 
-Run `jira-cli skills show` to read the bundled Markdown instructions offline. To install them for a compatible agent, save the output to `skills/jira-cli/SKILL.md` in that agent's skill directory. For zsh completion in the current session:
+Run `jira-cli skills show` to read the bundled Markdown instructions offline. Install the bundled guide with `jira-cli skills install --target codex` (or `claude` or `all`). Run `skills status` to compare installed copies. Both commands return the skill directory in `path` and the full Markdown filename in `filePath`. Status includes bundled and installed versions. `missingFiles`, `changedFiles` and `unreadableFiles` are relative to `path`. Installation preflights every selected target and replaces only the bundled file. Local edits to `SKILL.md` are replaced on an explicit install, while additional files remain yours. Symlinks in a managed directory or at `SKILL.md` are reported as unreadable.
+
+To install the bundled Skill as a plugin from this checkout, run `codex plugin marketplace add "$PWD"` then `codex plugin add jira-cli@jira-cli`, or `claude plugin marketplace add "$PWD"` then `claude plugin install jira-cli@jira-cli`. Both plugins use the same guide as `jira-cli skills install`. The CLI must be on PATH.
+
+## Shell completion
+
+To keep zsh completion across sessions, save the generated function in a user-owned directory:
 
 ```zsh
-source <(jira-cli completion zsh)
+mkdir -p ~/.zsh/completions && jira-cli completion zsh --out-file ~/.zsh/completions/_jira-cli
 ```
 
-For persistent completion, save the generated script as `_jira-cli` in a directory already on `fpath`. If Tab does not pick it up, refresh once with `autoload -Uz compinit && compinit` and retry `jira-cli ver<Tab>`. Check `print -rl -- $fpath` and the Tab binding before editing startup files.
+If this directory is new to your `fpath`, add this line to `${ZDOTDIR:-$HOME}/.zshrc` before the existing `compinit` call or the framework that runs it:
+
+```zsh
+fpath=(~/.zsh/completions $fpath)
+```
+
+If your startup file does not initialize completion yet, add `autoload -Uz compinit && compinit` immediately after that line. Open a new zsh, type `jira-cli ver` and press Tab to complete `version`. If a cached setup misses the new function, run `autoload -Uz compinit && compinit` once in that shell. Regenerate the file after upgrading the CLI.
+
+For the current zsh session only, run `autoload -Uz compinit && compinit`, then `source <(jira-cli completion zsh)`. The CLI also generates completion for bash, fish, powershell and elvish.
+
+Completion descriptions default to English. Choose English or Chinese during `jira-cli init`, or run `jira-cli config set language zh` later. Use `en` to switch back and `jira-cli config show` to see the setting. The language applies to all profiles in this CLI.
+
+If Tab still does not complete, check `print -rl -- $fpath` for the directory and `bindkey '^I'` for the Tab binding.
 
 ## Development and live verification
 
@@ -108,6 +154,14 @@ The live script uses the selected Jira profile. Its six base checks cover doctor
 
 ## Offline preview and file output
 
+In 0.11, structured results use `{"schemaVersion":"1","command":"profile.list","data":{},"meta":{}}`. Read warnings from `meta.warnings`. Check the exit code and `error.code` on stderr in place of the old `ok` field. The local configuration file keeps its numeric schema version. `profile list` and `config show` expose `data.current` and `data.profiles[]` with a `name` per row. Use `config use NAME`, `profile use NAME`, or `config set default-profile NAME` to choose a default after adding a profile. You can also pass `--activate` when adding it. Removing the current profile clears the selection. New names use 1–64 ASCII letters, digits, dots, underscores and hyphens, starting with a letter or digit.
+
+Use `--json` for the envelope, `--output raw` or `--raw` for just its data and `--output text` for a readable view. A standalone `--version`, `-V`, or `-v` prints the version number. Set the request timeout in seconds with `--timeout-seconds N` or the existing `--timeout N`. Missing profiles and invalid saved configuration exit with code 3.
+
+`--out-file PATH` works on all public commands. It creates parent directories and atomically replaces the file on success, with empty stdout. Completion scripts and Skill Markdown retain their original bytes. Scripts that need the previous file receipt can use `--out PATH` on data commands.
+
+The plan shows the first HTTP request for the selected Jira flavor. Export live lists with --all to follow pagination.
+
 Preview the request offline.
 
 ```sh
@@ -120,4 +174,4 @@ With a configured connection, run the query and save its result.
 jira-cli search 'project = DEMO' --limit 20 --out-file result.json
 ```
 
-For Tab completion, see [Agent Skill and shell completion](#agent-skill-and-shell-completion).
+For Tab completion, see [Shell completion](#shell-completion).

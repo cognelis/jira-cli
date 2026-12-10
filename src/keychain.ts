@@ -6,7 +6,7 @@ import type { Profile } from './config';
 const service = 'com.cognelis.jira-cli';
 
 export function accountFor(path: string, name: string, p: Profile): string {
-  return createHash('sha256').update(JSON.stringify([path, name, p.baseUrl, p.auth, p.username, p.keychainId])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([path, name, p.baseUrl, p.auth, p.username, p.keychainId ?? p.managedFileId])).digest('hex');
 }
 
 function security(args: string[], input?: string, allowMissing = false): string {
@@ -32,9 +32,3 @@ export const keychain = {
     security(['delete-generic-password', '-s', service, '-a', account], undefined, true);
   },
 };
-
-export function retireKeychainEntry(path: string, name: string, previous?: Profile): void {
-  if (!previous?.keychainId) return;
-  try { keychain.remove(accountFor(path, name, previous)); }
-  catch { throw new CliError('KEYCHAIN_CLEANUP', 'Profile saved, but its previous Keychain entry could not be removed.', 3); }
-}

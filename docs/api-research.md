@@ -62,3 +62,11 @@ Data Center / Server 8.14+ 支持 PAT，按 Bearer 发送，实际可用性取�
 模拟服务能验证客户端契约，不能证明某个实际部署提供相同版本、认证或定制字段。
 
 `skills show` reads the packaged Agent Skill locally and returns Markdown on stdout. It does not resolve a Jira connection or call a REST endpoint.
+
+`auth check` verifies identity with the existing read-only `/myself` request. `auth status`, `config path` and Skill management run locally.
+
+## Local CLI protocol
+
+Version 0.11 uses a string `schemaVersion` of `"1"`, dotted command names, `data` and `meta` in JSON output. Warnings are in `meta.warnings`. Failures use stderr and the process exit code. Profile list and configuration views return a named array in `data.profiles` and a nullable `data.current`. Generic `--out-file` silently writes the rendered payload. Jira's `--out` retains its path and byte-count receipt. Both create parent directories and replace the file atomically. Offline request planning can use an explicit flavor even with an unreadable implicit configuration. A named profile must still resolve. Jira Cloud and Data Center keep their selected REST paths, authentication and pagination.
+
+Version 0.12 adds `config set credential-store keychain|file [--migrate]`. Existing Keychain identifiers remain usable. Managed file identifiers are bound to the config path, profile, site, authentication mode and username. Changing the default never reads credentials. Migration reads only managed sources, stages and verifies new credentials before the atomic config switch, and retries pending retirement during later writes. `auth status` is offline; `auth check` is the online identity check. `skills status` reports unreadable managed paths separately from local changes and missing files.

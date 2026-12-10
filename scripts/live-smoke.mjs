@@ -31,7 +31,8 @@ try {
         // Never propagate execFile output or server-supplied messages.
         const failure = new Error('CLI command failed.');
         try {
-          const { code, status, reason, hint } = JSON.parse(error.stderr.trim()).error;
+          const details = error.stderr.trim() ? JSON.parse(error.stderr.trim()).error : JSON.parse(error.stdout.trim()).data.error;
+          const { code, status, reason, hint } = details;
           failure.detail = { code, status, reason, hint };
         } catch {}
         throw failure;

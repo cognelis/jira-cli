@@ -12,8 +12,8 @@ async function invoke(argv: string[], isTTY: boolean, env = {}) {
 }
 
 test('TTY is readable, explicit JSON and pipes remain machine-readable', async () => {
-  expect((await invoke(['--version'], true)).out).toMatch(/^jira-cli \d/);
-  expect(JSON.parse((await invoke(['version', '--format=json'], true)).out).ok).toBe(true);
+  expect((await invoke(['--version'], true)).out).toMatch(/^\d+\.\d+\.\d+\n$/);
+  expect(JSON.parse((await invoke(['version', '--format=json'], true)).out).schemaVersion).toBe('1');
   expect(JSON.parse((await invoke(['version'], false)).out).command).toBe('version');
   expect((await invoke(['version', '--format', 'text'], false)).out).toMatch(/^jira-cli /);
   expect((await invoke(['nonesuch'], true)).err).toMatch(/^UNKNOWN_COMMAND/);
@@ -25,7 +25,7 @@ test('TTY --out defaults to a JSON file and reports its path', async () => {
   try {
     const file = join(dir, 'version.json');
     expect((await invoke(['version', '--out', file], true)).out).toContain(file);
-    expect(JSON.parse(await readFile(file, 'utf8')).ok).toBe(true);
+    expect(JSON.parse(await readFile(file, 'utf8')).schemaVersion).toBe('1');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
@@ -105,8 +105,8 @@ test('terminal styling is opt-out and never leaks into text exports or JSON', as
 
 test('zsh menu describes commands and options without adding descriptions to inserted values', async () => {
   const menu = async (...words: string[]) => (await invoke(['__complete', '--describe', ...words], false)).out.trim().split('\n');
-  expect(await menu('issue', '')).toContain('get:查看任务详情');
-  expect(await menu('comment', 'list', 'DEMO-1', '--a')).toContain('--all:读取所有分页');
+  expect(await menu('issue', '')).toContain('get:Show issue details');
+  expect(await menu('comment', 'list', 'DEMO-1', '--a')).toContain('--all:Read all pages');
   expect(await menu('issue', 'get', 'DEMO-1', '--format', 'm')).toEqual(['markdown']);
 });
 
@@ -115,10 +115,15 @@ test('profiles share saved configuration with config commands and work without c
   const env = {JIRA_CONFIG: join(dir, 'config.json')};
   const call = async (...args: string[]) => JSON.parse((await invoke(args, false, env)).out);
   try {
-    expect((await call('profile')).data.items).toEqual([]);
+    expect((await call('config', 'show')).data.language).toBe('en');
+    await call('config', 'set', 'language', 'zh');
+    expect((await invoke(['__complete', '--menu', 'issue', 'g'], false, env)).out).toContain('get\t查看任务详情\tcommand');
+    expect((await call('profile')).data.profiles).toEqual([]);
     await call('config', 'set', 'one', '--base-url', 'https://one.example');
     await call('profile', 'add', 'two', '--base-url', 'https://two.example', '--token-file', join(dir, 'missing'));
-    expect((await call('profile', 'list')).data.items.map((p: {name: string}) => p.name)).toEqual(['one', 'two']);
+    expect((await call('profile', 'list')).data.profiles.map((p: {name: string}) => p.name)).toEqual(['one', 'two']);
+    expect((await invoke(['profile', 'show'], false, env)).code).toBe(3);
+    await call('config', 'set', 'default-profile', 'one');
     expect((await call('profile', 'show')).data.profile).toBe('one');
     expect((await call('--profile', 'one', 'profile', 'show', 'two')).data.baseUrl).toBe('https://two.example');
     expect((await call('profile', 'use', 'two')).data.current).toBe('two');

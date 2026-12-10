@@ -19,6 +19,12 @@ def main():
     header, separator, body = skill.partition('\n---\n')
     if not separator or not header.startswith('---\n') or re.findall(r'^version: (.*)$', header, re.M) != [version]:
         raise ValueError('Bundled Skill version must match package.json')
+    plugins = {}
+    for path in (ROOT / 'skills/.codex-plugin/plugin.json', ROOT / 'skills/.claude-plugin/plugin.json'):
+        manifest = json.loads(path.read_text())
+        if manifest.get('version') != version:
+            raise ValueError(f'Plugin version must match package.json: {path}')
+        plugins[path] = manifest
     changelog_path = ROOT / 'CHANGELOG.md'
     changelog = changelog_path.read_text()
     if sys.argv[1:] == ['check']:
@@ -44,6 +50,9 @@ def main():
         raise ValueError('Duplicate release')
     updated_header = re.sub(r'^version: .*$', f'version: {next_version}', header, flags=re.M)
     skill_path.write_text(updated_header + separator + body)
+    for path, manifest in plugins.items():
+        manifest['version'] = next_version
+        path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
     package['version'] = next_version
     notes = f'## [Unreleased]\n\n## [{next_version}] - {datetime.date.today().isoformat()}\n{match.group(1)}'
     changelog_path.write_text(changelog[:match.start()] + notes + changelog[match.end():])

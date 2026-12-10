@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, expect, spyOn, test, mock } from 'bun:test';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { initProfile } from '../src/init';
+import { initProfile as interactiveInit } from '../src/init';
 import { keychain } from '../src/keychain';
-import { connection, readConfig } from '../src/config';
+import { connection, readConfig, setCredentialStore } from '../src/config';
 import { run } from '../src/cli';
+
+const initProfile = (...args: Parameters<typeof interactiveInit>) =>
+  interactiveInit(args[0], args[1], args[2], args[3], args[4], () => 'zh');
 
 const site = 'https://jira.example.com';
 const target = () => ({ site, name: 'work' });
@@ -42,6 +45,7 @@ test('init verifies typed credentials, preserves other profiles and reloads work
   await initProfile({}, { ...env, JIRA_BASE_URL: 'https://other.example', JIRA_TOKEN: 'ignore-old-token' }, target, ask);
   expect(entries.size).toBe(1);
   const saved = await readConfig(path);
+  expect(saved.language).toBe('zh');
   expect(saved.current).toBe('work');
   expect(saved.profiles.other).toEqual(old);
   expect(saved.profiles.work.tokenFile).toBeUndefined();
@@ -136,4 +140,173 @@ test('initializing a second Cloud profile leaves the first Keychain login usable
   expect(config.profiles.work).toEqual(first);
   expect((await connection({profile: 'work'}, env)).token).toBe(ask().token);
   expect(entries.size).toBe(2);
+});
+
+test('auth login keeps bearer mode and the default profile; check verifies and logout retires only this key', async () => {
+  await writeFile(path, JSON.stringify({schemaVersion: 1, current: 'other', profiles: {
+    other: {baseUrl: 'https://other.example', flavor: 'datacenter', auth: 'none'},
+    work: {baseUrl: site, flavor: 'datacenter', auth: 'bearer'},
+  }}));
+  spyOn(globalThis, 'fetch').mockImplementation((async (url, init) => {
+    expect(String(url)).toBe(site + '/rest/api/2/myself');
+    expect(new Headers(init?.headers).get('authorization')).toBe('Bearer fixture');
+    return Response.json({name: 'test'});
+  }) as typeof fetch);
+  await initProfile({}, env, target, () => ({username: '', token: 'fixture'}), true);
+  expect((await readConfig(path)).current).toBe('other');
+  const io = {out() {}, err() {}};
+  expect(await run(['--profile', 'work', 'auth', 'check'], env, io)).toBe(0);
+  expect(await run(['--profile', 'work', 'auth', 'logout'], env, io)).toBe(0);
+  expect(entries.size).toBe(0);
+  expect((await readConfig(path)).profiles.work.keychainId).toBeUndefined();
+});
+
+test('init retries verification or edits draft credentials before saving and installs only the chosen Skill', async () => {
+  const { guidedInit } = await import('../src/init');
+  const fetcher = spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(Response.json({}, {status: 401}))
+    .mockResolvedValueOnce(Response.json({}, {status: 401}))
+    .mockResolvedValueOnce(Response.json({name: 'fixture-user'}));
+  const answers = ['zh', 'claude', site, 'fixture-user', 'old-token', 'retry', 'edit', site, 'fixture-user', 'new-token'];
+  const result = await guidedInit({profile: 'qa.eu'}, {...env, HOME: dir}, () => {
+    expect(entries.size).toBe(0);
+    const answer = answers.shift();
+    if (answer === undefined) throw new Error('unexpected prompt');
+    return answer;
+  });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(result).toMatchObject({profile: 'qa.eu', language: 'zh', verified: true, skills: [{agent: 'claude', status: 'installed'}]});
+  expect([...entries.values()]).toEqual(['new-token']);
+  expect(await readFile(path, 'utf8')).not.toContain('new-token');
+});
+
+test('stdin login validates one secret, and explicit verification opt-out never connects', async () => {
+  const { readTokenStdin } = await import('../src/init');
+  async function* input(value: string) { yield value; }
+  expect(await readTokenStdin(input('test-token\r\n'))).toBe('test-token');
+  for (const value of ['', 'one\ntwo\n', 'x'.repeat(4097)]) {
+    await expect(readTokenStdin(input(value))).rejects.toMatchObject({code: 'INVALID_CREDENTIAL'});
+  }
+  const fetcher = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network'));
+  await writeFile(path, JSON.stringify({schemaVersion: 1, profiles: {work: {baseUrl: site, auth: 'bearer', flavor: 'datacenter'}}}));
+  const result = await initProfile({'no-verify': true}, env, target, () => ({username: '', token: 'test-token'}), true);
+  expect(result.verified).toBe(false);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect([...entries.values()]).toEqual(['test-token']);
+});
+
+test('switching stores pins existing managed credentials and migrates only managed profiles', async () => {
+  const confirm = mock(() => {});
+  const config = {schemaVersion: 1, current: 'external', profiles: {
+    external: {baseUrl: site, flavor: 'datacenter', auth: 'bearer', tokenFile: join(dir, 'external')},
+    envOnly: {baseUrl: site, flavor: 'datacenter', auth: 'bearer'},
+    first: {baseUrl: site, flavor: 'datacenter', auth: 'bearer'},
+    second: {baseUrl: site, flavor: 'datacenter', auth: 'bearer'},
+  }};
+  await writeFile(path, JSON.stringify(config));
+  await writeFile(config.profiles.external.tokenFile, 'external-fixture-secret', {mode: 0o600});
+  const login = (name: string, token: string) => initProfile({'no-verify': true}, env, () => ({name, site}), () => ({username: '', token}), true);
+  await login('first', 'first-fixture-secret');
+  const keys = [...entries.keys()];
+  expect(await setCredentialStore(path, 'file', false, confirm)).toMatchObject({credentialStore: 'file', migrated: 0});
+  expect([...entries.keys()]).toEqual(keys);
+  expect(await connection({profile: 'first'}, env)).toMatchObject({token: 'first-fixture-secret'});
+  expect((await login('second', 'second-fixture-secret')).credentialSource).toBe('file');
+  const files = await readdir(path + '.credentials');
+  expect(files).toHaveLength(1);
+  expect((await stat(path + '.credentials')).mode & 0o777).toBe(0o700);
+  expect((await stat(join(path + '.credentials', files[0]))).mode & 0o777).toBe(0o600);
+  expect((await setCredentialStore(path, 'file', true, confirm)).migrated).toBe(1);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(entries.size).toBe(0);
+  expect((await setCredentialStore(path, 'file', true, confirm)).migrated).toBe(0);
+  expect(await readdir(path + '.credentials')).toHaveLength(2);
+  const receipt = {out: '', err: ''};
+  expect(await run(['config', 'set', 'credential-store', 'keychain', '--migrate'],
+    {...env, JIRA_TOKEN: 'env-fixture-secret', JIRA_TOKEN_FILE: config.profiles.external.tokenFile},
+    {out: text => { receipt.out += text; }, err: text => { receipt.err += text; }})).toBe(0);
+  expect(JSON.parse(receipt.out).data).toMatchObject({credentialStore: 'keychain', migrated: 2});
+  expect([...entries.values()].sort()).toEqual(['first-fixture-secret', 'second-fixture-secret']);
+  expect(await readdir(path + '.credentials')).toHaveLength(0);
+  expect((await connection({profile: 'external'}, env)).token).toBe('external-fixture-secret');
+  expect((await connection({profile: 'envOnly'}, {...env, JIRA_TOKEN: 'env-fixture-secret'})).token).toBe('env-fixture-secret');
+  expect((await readConfig(path)).current).toBe('external');
+  expect(receipt.out + receipt.err + await readFile(path, 'utf8')).not.toContain('fixture-secret');
+});
+
+test('multi-profile migration verifies all destinations and can retry after failure without destroying a source', async () => {
+  await setCredentialStore(path, 'file', false, () => {});
+  for (const name of ['first', 'second']) {
+    await initProfile({'no-verify': true}, env, () => ({name, site}), () => ({username: 'account', token: name + '-secret'}));
+  }
+  const before = await readFile(path, 'utf8');
+  const fileRefs = await readdir(path + '.credentials');
+  const read = spyOn(keychain, 'read');
+  read.mockImplementation(id => entries.get(id) === 'second-secret' ? 'wrong' : entries.get(id)!);
+  await expect(setCredentialStore(path, 'keychain', true, () => {})).rejects.toMatchObject({code: 'CREDENTIAL_VERIFICATION'});
+  expect(entries.size).toBe(0);
+  expect(await readFile(path, 'utf8')).toBe(before);
+  expect(await readdir(path + '.credentials')).toEqual(fileRefs);
+  for (const name of ['first', 'second']) expect((await connection({profile: name}, env)).token).toBe(name + '-secret');
+  read.mockImplementation(id => entries.get(id)!);
+  expect((await setCredentialStore(path, 'keychain', true, () => {})).migrated).toBe(2);
+  expect(await readdir(path + '.credentials')).toEqual([]);
+  const cleanup = spyOn(keychain, 'remove').mockImplementationOnce(() => { throw new Error('denied'); });
+  await expect(setCredentialStore(path, 'file', true, () => {})).rejects.toMatchObject({code: 'CREDENTIAL_CLEANUP'});
+  expect((await readConfig(path)).pendingCredentialCleanup).toHaveLength(2);
+  expect((await readConfig(path)).credentialStore).toBe('file');
+  for (const name of ['first', 'second']) expect((await connection({profile: name}, env)).token).toBe(name + '-secret');
+  cleanup.mockImplementation(id => {entries.delete(id);});
+  expect((await setCredentialStore(path, 'file', true, () => {})).migrated).toBe(0);
+  expect(entries.size).toBe(0);
+  expect((await readConfig(path)).pendingCredentialCleanup).toBeUndefined();
+});
+
+test('declining file storage or supplying an unsupported migration flag never changes the config', async () => {
+  const original = JSON.stringify({schemaVersion: 1, profiles: {}});
+  await writeFile(path, original);
+  await expect(setCredentialStore(path, 'file', true, () => {throw new Error('cancelled');})).rejects.toThrow('cancelled');
+  for (const args of [['config', 'set', 'language', 'zh', '--migrate'], ['config', 'set', 'credential-store', 'other']]) {
+    expect(await run(args, env, {out() {}, err() {}})).toBe(2);
+  }
+  expect(await readFile(path, 'utf8')).toBe(original);
+});
+
+test.each(['json', 'raw', 'text'])('init keeps the verified connection after optional Skill failure (%s)', async mode => {
+  verifyLogin();
+  const claudeConfig = join(dir, 'not-a-directory');
+  await writeFile(claudeConfig, 'unmodified');
+  const environment = {...env, HOME: dir, CLAUDE_CONFIG_DIR: claudeConfig};
+  const selection = mode === 'json' ? '' : 'claude';
+  const target = selection || 'all';
+  const answers = ['en', selection, site, ask().username, ask().token];
+  let output = '', errors = '';
+  const result = await run(['init', 'work', '--output', mode], environment, {
+    prompt: () => answers.shift()!, out: s => {output += s;}, err: s => {errors += s;},
+  });
+  expect(result).toBe(0);
+  expect((await connection({}, environment)).token).toBe(ask().token);
+  expect((await readConfig(path)).current).toBe('work');
+  expect(await readFile(claudeConfig, 'utf8')).toBe('unmodified');
+  const warning = 'Profile saved. Retry Skill installation with jira-cli skills install --target ' + target;
+  if (mode === 'json') {
+    expect(JSON.parse(output)).toMatchObject({data: {profile: 'work', verified: true}, meta: {warnings: [warning]}});
+    expect(errors).toBe('');
+  } else {
+    expect(errors).toContain(warning);
+    if (mode === 'raw') expect(JSON.parse(output)).toMatchObject({profile: 'work', verified: true});
+  }
+  expect(await run(['skills', 'install', '--target', target], environment, {out() {}, err() {}})).not.toBe(0);
+  expect(output + errors).not.toContain(ask().token);
+});
+
+test.each([['', 2], ['skip', 0]] as const)('init installs both Skill targets by default and honors skip (%s)', async (selection, count) => {
+  verifyLogin();
+  const answers = ['en', selection, site, ask().username, ask().token];
+  let output = '';
+  expect(await run(['init', 'work', '--json'], {...env, HOME: dir, CLAUDE_CONFIG_DIR: join(dir, 'claude')}, {
+    prompt: () => answers.shift()!, out: s => {output += s;}, err() {},
+  })).toBe(0);
+  expect(JSON.parse(output).data.skills).toHaveLength(count);
+  expect(JSON.parse(output).meta.warnings).toBeUndefined();
 });

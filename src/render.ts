@@ -1,4 +1,4 @@
-import { clean, object } from './errors';
+import { clean, items, object } from './errors';
 
 // ADF is preserved in JSON. Markdown is intentionally a readable, lossy view.
 export function adfText(value: unknown, depth = 0): string {
@@ -96,6 +96,9 @@ export function humanOutput(command: string, data: unknown, terminal?: NodeJS.Pr
       indent(bodyText(row.body)),
     ].join('\n');
   }
+  if ((command === 'skills status' || command === 'skills install') && Array.isArray(data)) {
+    return data.map(row => [row.target, row.status, row.path].map(display).join('  ')).join('\n') + '\n';
+  }
   const d = object(data);
   if (command === 'issue get') {
     const f = object(d.fields);
@@ -121,6 +124,10 @@ export function humanOutput(command: string, data: unknown, terminal?: NodeJS.Pr
   }
   if (command === 'version') return `jira-cli ${display(d.version)}\n`;
   if (command === 'doctor') {
+    if (d.healthy === false) return ['Jira 连接诊断', ...items(d.checks).map(check => {
+      const {name, status, message} = object(check);
+      return `${display(status)}  ${display(name)}  ${display(message)}`;
+    })].join('\n') + '\n';
     return [
       style(accent, '◆') + ' ' + style('1', 'Jira 连接诊断'),
       detail('站点      ', display(d.baseUrl)),
@@ -133,17 +140,18 @@ export function humanOutput(command: string, data: unknown, terminal?: NodeJS.Pr
       detail('显示名称  ', display(d.displayName)), '',
     ].join('\n');
   }
+  if (command === 'profile list' && Array.isArray(d.profiles)) {
+    const count = d.profiles.length;
+    const lines = [style('1', `已保存的 profile（${count} 个）`)];
+    for (const item of d.profiles) {
+      const p = object(item);
+      const marker = p.name === d.current ? '* ' : '  ';
+      lines.push(style(accent, marker + display(p.name)) + '  ' + display(p.baseUrl) + '  ' + display(p.auth));
+    }
+    return lines.join('\n') + '\n';
+  }
   if (Array.isArray(d.items)) {
     const count = d.items.length;
-    if (command === 'profile list') {
-      const lines = [style('1', `已保存的 profile（${count} 个）`)];
-      for (const item of d.items) {
-        const p = object(item);
-        const marker = p.name === d.current ? '* ' : '  ';
-        lines.push(style(accent, marker + display(p.name)) + '  ' + display(p.baseUrl) + '  ' + display(p.auth));
-      }
-      return lines.join('\n') + '\n';
-    }
     const title = command === 'comment list' ? '评论' : command === 'search' ? '搜索结果' : '';
     const lines = [title ? style('1', listHeading(title, count, d.total)) :
       `共返回 ${count} 条${typeof d.total === 'number' ? `（共 ${d.total} 条）` : ''}`];
@@ -167,10 +175,10 @@ export function humanOutput(command: string, data: unknown, terminal?: NodeJS.Pr
     return lines.join('\n') + '\n';
   }
   if (command === 'config show') {
-    const lines = [`配置文件：${display(d.path)}`, `当前 profile：${display(d.current)}`];
-    for (const [key, value] of Object.entries(object(d.profiles))) {
+    const lines = [`配置文件：${display(d.path)}`, `当前 profile：${display(d.current)}`, `补全语言：${display(d.language)}`, `默认凭据存储：${display(d.credentialStore)}`];
+    for (const value of items(d.profiles)) {
       const p = object(value);
-      lines.push(`${display(key)}  ${display(p.baseUrl)}  ${display(p.auth)}`);
+      lines.push(`${display(p.name)}  ${display(p.baseUrl)}  ${display(p.auth)}`);
     }
     return lines.join('\n') + '\n';
   }
@@ -179,7 +187,7 @@ export function humanOutput(command: string, data: unknown, terminal?: NodeJS.Pr
     username: '用户名', name: '名称', displayName: '显示名称', accountId: '账号 ID',
     authenticated: '登录已验证', cliVersion: 'CLI 版本', auth: '认证方式', credentialSource: '凭据来源',
     verified: '本次已验证身份', profile: 'profile', current: '当前 profile', path: '配置文件',
-    key: '标识', id: 'ID', description: '描述', siteUrl: '网页地址',
+    credentialStore: '凭据存储', migrated: '已迁移', language: '补全语言', value: '值', key: '标识', id: 'ID', description: '描述', siteUrl: '网页地址',
   };
   return Object.entries(labels).filter(([key]) => Object.hasOwn(d, key))
     .map(([key, label]) => `${label}：${display(d[key])}`).join('\n') + '\n';

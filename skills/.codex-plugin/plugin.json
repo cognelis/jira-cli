@@ -1,0 +1,10 @@
+{
+  "name": "jira-cli",
+  "version": "0.12.1",
+  "description": "Bundled Jira CLI workflows for profiles, credentials, queries, and troubleshooting.",
+  "skills": "./",
+  "interface": {
+    "displayName": "Jira CLI",
+    "shortDescription": "Use Jira CLI from an agent."
+  }
+}

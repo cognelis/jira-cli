@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { run } from '../src/cli';
@@ -20,7 +20,7 @@ describe('CLI and configuration', () => {
   test('help and version work offline even with broken configuration', async () => {
     await writeFile(env.JIRA_CONFIG!, 'not JSON');
     expect((await cli(['--help'])).stdout).toContain('comment list');
-    expect((await cli(['version'])).json().ok).toBe(true);
+    expect((await cli(['version'])).json().schemaVersion).toBe('1');
     expect((await cli(['--version'])).code).toBe(0);
   });
   test.each([
@@ -32,7 +32,7 @@ describe('CLI and configuration', () => {
     const result = await cli(args as string[]);
     expect(result.code).toBe(2);
     expect(result.stdout).toBe('');
-    expect(JSON.parse(result.stderr).ok).toBe(false);
+    expect(JSON.parse(result.stderr).error.code).toBeString();
     expect(result.stderr).not.toContain('secret');
   });
   test('config set/use/show persist named profiles without secrets', async () => {
@@ -41,8 +41,8 @@ describe('CLI and configuration', () => {
     expect((await cli(['config', 'use', 'cloud'])).code).toBe(0);
     const data = (await cli(['config', 'show'])).json().data;
     expect(data.current).toBe('cloud');
-    expect(data.profiles.cloud.auth).toBe('basic');
-    expect(data.profiles.work.flavor).toBe('datacenter');
+    expect(data.profiles.find((p: {name: string}) => p.name === 'cloud').auth).toBe('basic');
+    expect(data.profiles.find((p: {name: string}) => p.name === 'work').flavor).toBe('datacenter');
     expect((await stat(env.JIRA_CONFIG!)).mode & 0o777).toBe(0o600);
     expect((await cli(['config', 'set', 'work', '--base-url', 'https://other.test'])).code).toBe(2);
     expect((await readConfig(env.JIRA_CONFIG!)).profiles.work.baseUrl).toBe('https://jira.example.com');
@@ -57,11 +57,11 @@ describe('CLI and configuration', () => {
     expect((await cli(['config', 'set', '__proto__', '--base-url', 'https://jira.example.com'])).code).toBe(2);
     await writeFile(env.JIRA_CONFIG!, JSON.stringify({ schemaVersion: 1, profiles: { a: { baseUrl: 'https://a.test', auth: 'bearer', flavor: 'datacenter', token: 'secret' } } }));
     const result = await cli(['config', 'show']);
-    expect(result.code).toBe(2);
+    expect(result.code).toBe(3);
     expect(result.stderr).not.toContain('secret');
   });
   test('config override cannot move a profile credential to another host', async () => {
-    await cli(['config', 'set', 'work', '--base-url', 'https://jira.example.com']);
+    await cli(['config', 'set', 'work', '--activate', '--base-url', 'https://jira.example.com']);
     await expect(connection({ 'base-url': 'https://evil.test' }, { ...env, JIRA_TOKEN: 'secret' })).rejects.toMatchObject({ code: 'PROFILE_MISMATCH' });
   });
   test('auth status never displays a credential or claims server verification', async () => {
@@ -77,8 +77,8 @@ describe('CLI and configuration', () => {
     try {
       const result = await cli(['doctor'], { JIRA_BASE_URL: 'https://jira.example.com', JIRA_TOKEN: 'test' });
       expect(result.code).toBe(5);
-      expect(result.stdout).toBe('');
-      expect(JSON.parse(result.stderr).error.code).toBe('INVALID_RESPONSE');
+      expect(result.stderr).toBe('');
+      expect(result.json().data).toMatchObject({healthy: false, authenticated: false, error: {code: 'INVALID_RESPONSE'}});
     } finally { fetcher.mockRestore(); }
   });
   test('environment token wins over a token file without opening it', async () => {
@@ -149,4 +149,142 @@ test('bundled Jira Skill is available offline without loading profile configurat
   expect(result.stdout).toBe(await readFile(new URL('../skills/jira-cli/SKILL.md', import.meta.url), 'utf8'));
   expect(result.stdout).toContain('comment list');
   expect(result.stderr).toBe('');
+});
+
+test('skill maintenance uses only the selected agent directory, even with broken Jira config', async () => {
+  const home = { HOME: directory, CLAUDE_CONFIG_DIR: join(directory, 'claude') };
+  await writeFile(env.JIRA_CONFIG!, 'broken');
+  const command = (args: string[]) => cli(args, home);
+  expect((await command(['config', 'path'])).json().data.path).toBe(env.JIRA_CONFIG);
+  expect((await command(['help', 'skill'])).stdout).toContain('skills install');
+  expect((await command(['version', '--raw'])).json()).toEqual((await command(['version'])).json().data);
+  expect((await command(['-V', '--output', 'table'])).stdout).toMatch(/^\d+\.\d+\.\d+\n$/);
+  expect((await command(['-V'])).stdout.trim()).toBe((await command(['version'])).json().data.version);
+  const markdown = (await command(['skill', 'show'])).stdout;
+  expect(markdown).toStartWith('---\n');
+  expect((await command(['skills', 'show'])).stdout).toBe(markdown);
+  const status = async () => (await command(['skill', 'status', '--output', 'json'])).json().data;
+  expect((await status()).map((r: {status: string}) => r.status)).toEqual(['missing', 'missing']);
+  const install = () => command(['skills', 'install', '--target', 'claude']);
+  const row = (await install()).json().data[0];
+  expect(row.path).toBe(join(home.CLAUDE_CONFIG_DIR, 'skills', 'jira-cli'));
+  expect(row.filePath).toBe(join(row.path, 'SKILL.md'));
+  expect(await readFile(row.filePath, 'utf8')).toBe(markdown);
+  expect((await status())[1]).toMatchObject({path: row.path, filePath: row.filePath, installedVersion: row.bundledVersion, missingFiles: [], changedFiles: []});
+  expect((await status())[0]).toMatchObject({installedVersion: null, missingFiles: ['SKILL.md'], changedFiles: []});
+  expect((await install()).json().data[0].status).toBe('unchanged');
+  await writeFile(row.filePath, markdown.replace(/^version: .+$/m, 'version: 0.0.1'));
+  expect((await status())[1]).toMatchObject({status: 'different', bundledVersion: row.bundledVersion, installedVersion: '0.0.1', changedFiles: ['SKILL.md'], missingFiles: []});
+  expect((await install()).json().data[0].status).toBe('updated');
+  expect((await command(['skill', 'status', '--output', 'table'])).stdout).toContain('current');
+  expect((await command(['skill', 'install', '--target', 'invalid'])).code).toBe(2);
+  expect((await command(['__complete', 'skill', 's'])).stdout).toContain('show\n');
+});
+
+test('profile editing detaches credentials when the destination changes and never deletes external files', async () => {
+  const tokenFile = join(directory, 'token');
+  await writeFile(tokenFile, 'fixture', { mode: 0o600 });
+  const call = async (...args: string[]) => { const result = await cli(args); expect(result.code).toBe(0); return result.json().data; };
+  await call('profile', 'add', 'work', '--activate', '--base-url', 'https://jira.example', '--token-file', tokenFile);
+  await call('profile', 'update', 'work', '--site-url', 'https://site.example');
+  expect((await call('auth', 'status')).credentialSource).toBe('file');
+  await call('profile', 'update', 'work', '--base-url', 'https://other.example');
+  expect((await call('auth', 'status')).credentialSource).toBe('none');
+  expect((await cli(['profile', 'update', 'missing', '--username', 'test'])).code).toBe(3);
+  await call('profile', 'update', 'work', '--token-file', tokenFile);
+  await call('auth', 'logout');
+  expect((await call('auth', 'status')).credentialSource).toBe('none');
+  expect(await readFile(tokenFile, 'utf8')).toBe('fixture');
+  await call('profile', 'remove', 'work');
+  expect((await call('profile', 'list')).profiles).toEqual([]);
+});
+
+test('offline plans preserve the flavor-specific search request and export atomically', async () => {
+  const path = join(directory, 'plan.json');
+  for (const [flavor, apiPath] of [['cloud', '/rest/api/3/search/jql'], ['datacenter', '/rest/api/2/search']]) {
+    const result = await cli(['--dry-run', 'search', 'project=DEMO', '--flavor', flavor, '--limit', '7', '--token-file', join(directory, 'missing'), '--out-file', path, '--raw']);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ method: 'POST', path: apiPath, executed: false, body: { jql: 'project=DEMO', maxResults: 7 } });
+  }
+  const before = await readFile(path, 'utf8');
+  expect((await cli(['issue', 'get', 'bad/key', '--dry-run', '--out-file', path])).code).not.toBe(0);
+  expect(await readFile(path, 'utf8')).toBe(before);
+  expect((await cli(['config', 'use', 'bad', '--dry-run'])).code).not.toBe(0);
+  expect((await cli(['__complete', '--menu', 'issue', 'g'])).stdout).toMatch(/^get\t[^\t]+\tcommand/);
+});
+
+test('generic export renders the same bytes as stdout for envelopes and literal artifacts', async () => {
+  const target = join(directory, 'nested', 'result');
+  for (const args of [['config', 'show'], ['version', '--raw'], ['completion', 'zsh'], ['skills', 'show', '--output', 'json'], ['-v'], ['--help']]) {
+    const direct = await cli(args);
+    const exported = await cli([...args, '--out-file', target]);
+    expect(exported).toMatchObject({code: 0, stdout: '', stderr: ''});
+    expect(await readFile(target, 'utf8')).toBe(direct.stdout);
+  }
+  for (const args of [['config', 'show', '--out-file', ''], ['version', '--version'], ['issue', 'get', 'ABC-1', '--timeout', '1', '--timeout-seconds', '2']]) {
+    expect((await cli(args)).code).toBe(2);
+  }
+});
+
+test('new profiles require explicit activation while an existing legacy name remains editable', async () => {
+  const add = await cli(['profile', 'add', 'qa.eu', '--base-url', 'https://jira.example', '--description', 'Team QA']);
+  expect(add.json().data).toMatchObject({name: 'qa.eu', profile: 'qa.eu', current: null});
+  expect((await cli(['config', 'set', 'default-profile', 'qa.eu'])).json().data.value).toBe('qa.eu');
+  expect((await cli(['profile', 'show'])).json().data).toMatchObject({name: 'qa.eu', profile: 'qa.eu', description: 'Team QA'});
+  expect((await cli(['auth', 'status', '--config-file', env.JIRA_CONFIG!])).json().data).toMatchObject({profile: 'qa.eu', verified: false});
+  expect((await cli(['__complete', 'config', 'show', '--config-f'])).stdout).toBe('--config-file\n');
+  expect((await cli(['profile', 'add', '_qa', '--base-url', 'https://jira.example'])).code).toBe(2);
+  const config = JSON.parse(await readFile(env.JIRA_CONFIG!, 'utf8'));
+  config.profiles._qa = config.profiles['qa.eu'];
+  await writeFile(env.JIRA_CONFIG!, JSON.stringify(config));
+  expect((await cli(['profile', 'update', '_qa', '--description', 'Legacy QA'])).json().data).toMatchObject({name: '_qa', profile: '_qa'});
+  expect((await cli(['profile', 'remove', 'qa.eu'])).json().data).toMatchObject({name: 'qa.eu', profile: 'qa.eu', current: null, removed: true});
+  expect((await cli(['profile', 'list'])).json().data).toMatchObject({current: null, profiles: [{name: '_qa', description: 'Legacy QA'}]});
+});
+
+test('offline preview tolerates a corrupt implicit config while an explicit profile still fails', async () => {
+  await writeFile(env.JIRA_CONFIG!, 'broken');
+  const args = ['issue', 'get', 'ABC-1', '--dry-run', '--timeout-seconds', '2'];
+  expect((await cli(args)).json().data.executed).toBe(false);
+  expect((await cli([...args, '--profile', 'qa'])).code).toBe(3);
+});
+
+test('invalid table arguments produce text while raw and json request structured errors', async () => {
+  const args = ['version', '--unknown-flag', '--output', 'table'];
+  expect((await cli(args)).stderr).toStartWith('INVALID_ARGUMENT');
+  for (const flag of ['--raw', '--json']) expect(JSON.parse((await cli([...args, flag])).stderr).error.code).toBe('INVALID_ARGUMENT');
+  const report = await cli(['doctor', '--no-update-check']);
+  expect(report.code).toBe(3);
+  expect(report.stderr).toBe('');
+  expect(report.json().data.checks).toContainEqual({name: 'configuration', status: 'fail', message: 'Set JIRA_BASE_URL or select a saved profile.'});
+});
+
+test('Skill installation preflights all targets and preserves user files when repairing a copy', async () => {
+  const overrides = {HOME: directory, CLAUDE_CONFIG_DIR: join(directory, 'claude')};
+  const names = ['codex', 'claude'];
+  const install = async () => cli(['skills', 'install'], overrides);
+  const status = async () => (await cli(['skills', 'status'], overrides)).json().data;
+  const initial = await status();
+  const codex = initial[0], claude = initial[1];
+  const outside = join(directory, 'outside');
+  await mkdir(outside);
+  await writeFile(join(outside, 'SKILL.md'), 'untouched');
+  await mkdir(join(overrides.CLAUDE_CONFIG_DIR, 'skills'), {recursive: true});
+  await symlink(outside, claude.path);
+  expect((await status())[1]).toMatchObject({agent: 'claude', status: 'unreadable', unreadableFiles: ['SKILL.md']});
+  expect((await install()).code).not.toBe(0);
+  expect((await status())[0].status).toBe('missing');
+  expect(await readFile(join(outside, 'SKILL.md'), 'utf8')).toBe('untouched');
+  await rm(claude.path);
+  expect((await install()).json().data.map((r: {agent: string}) => r.agent)).toEqual(names);
+  const ownFile = join(codex.path, 'my-notes.md');
+  await writeFile(ownFile, 'user notes');
+  await writeFile(codex.filePath, 'edited');
+  expect((await status())[0].changedFiles).toEqual(['SKILL.md']);
+  expect((await install()).json().data.map((r: {status: string}) => r.status)).toEqual(['updated', 'unchanged']);
+  expect(await readFile(ownFile, 'utf8')).toBe('user notes');
+  await chmod(codex.filePath, 0o000);
+  expect((await status())[0].unreadableFiles).toEqual(['SKILL.md']);
+  expect((await install()).code).not.toBe(0);
+  await chmod(codex.filePath, 0o600);
 });

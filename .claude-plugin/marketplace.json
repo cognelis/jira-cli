@@ -1,0 +1,13 @@
+{
+  "name": "jira-cli",
+  "owner": {
+    "name": "Cognelis"
+  },
+  "plugins": [
+    {
+      "name": "jira-cli",
+      "source": "./skills",
+      "description": "Bundled Jira CLI workflows for profiles, credentials, queries, and troubleshooting."
+    }
+  ]
+}

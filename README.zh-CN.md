@@ -18,7 +18,7 @@ jira-cli --version
 
 连接前可以先[生成离线请求计划](#离线预览与文件导出)，无需配置 profile 或凭据。
 
-在 macOS 终端运行 `init` 后，可直接用已激活的 profile 读取自己有权限的任务。其他平台按下文配置环境变量或专属凭据文件。
+在 macOS 终端运行 `init` 后，可直接用已激活的 profile 读取自己有权限的任务。其他平台可按下文配置环境变量、外部凭据文件，或在 POSIX 系统选择托管私有文件。
 
 ```sh
 jira-cli init
@@ -27,6 +27,21 @@ jira-cli issue get DEMO-101
 ```
 
 将 `DEMO-101` 换成自己的任务号。
+
+## 日常管理命令
+
+| 用途 | 命令 |
+|---|---|
+| 查看帮助或版本 | `help`、`help profile`、`version`、`--version` |
+| 初次配置和诊断 | `init`、`doctor` |
+| 管理连接配置 | `profile add/update/list/show/use/remove` |
+| 管理认证 | `auth status` 查看本地凭据来源，`auth check` 向服务验证身份。用 `auth login/logout` 保存或移除登录。 |
+| 管理配置文件 | `config path`、`config show`、`config use NAME`、`config set`（可设置的项目因 CLI 而异） |
+| 阅读或维护 Agent Skill | `skill show` 输出内置 Markdown；`skill status/install --target codex\|claude\|all` 检查或更新已安装的副本。也可以用复数 `skills`。 |
+
+命令前加 `jira-cli`。例如，首次登录前就能运行 `jira-cli skill show`。脚本可用 `jira-cli profile list --output json`，生成补全脚本可用 `jira-cli completion zsh`。
+
+在 macOS 上，`auth login --profile NAME` 按已有 profile 的 Basic 或 Bearer 方式提示输入凭据。修改站点或登录身份会解除旧凭据绑定。退出登录会保留外部凭据文件和环境变量。用 `--raw` 只输出 JSON 数据。补全支持 `completion bash`、`completion fish` 和 `completion zsh`。
 
 ### 脚本速查
 
@@ -39,7 +54,9 @@ jira-cli issue get DEMO-101
 
 ## Agent Skill
 
-运行 `jira-cli skills show` 可离线读取随包提供的 Agent Skill；如需安装，可将其标准输出保存到所用 Agent 的 `skills/jira-cli/SKILL.md`。
+运行 `jira-cli skills show` 可离线读取随包提供的 Agent Skill；用 `jira-cli skills install --target codex` 安装，也可以选择 `claude` 或 `all`。安装与状态回执的 `path` 指向 Skill 目录，`filePath` 指向完整的 Markdown 文件。用 `skills status` 查看随包版本、已安装版本及相对目录的缺失文件（`missingFiles`）和变动文件（`changedFiles`）。`unreadableFiles` 列出无法读取的托管文件。安装前会检查所有已选目标。显式安装会覆盖本地改写的 `SKILL.md`，保留同目录的额外文件；托管目录或文件是符号链接时会拒绝安装。
+
+从本仓库安装插件时，可运行 `codex plugin marketplace add "$PWD"` 后执行 `codex plugin add jira-cli@jira-cli`；Claude Code 对应 `claude plugin marketplace add "$PWD"` 和 `claude plugin install jira-cli@jira-cli`。插件和 `jira-cli skills install` 复用同一份指南，命令行需已在 PATH 中。
 
 ## 安装与开发
 
@@ -60,38 +77,53 @@ npm install -g .
 
 构建工具只需要开发时安装，生成的 npm 包运行时不依赖 Bun。首次发布 `@cognelis/jira-cli` 和后续标签自动发布的步骤见 [发布指南](https://github.com/cognelis/jira-cli/blob/main/CONTRIBUTING.md#github-和-npm-发布)。
 
-### zsh 自动补全
+## Shell 自动补全
 
-在启用 zsh 补全的终端中，运行以下命令可立即启用 Tab 补全：
+要让新开的 zsh 都能用 Tab 补全，先把脚本保存到自己的补全目录：
 
 ```zsh
-source <(jira-cli completion zsh)
+mkdir -p ~/.zsh/completions && jira-cli completion zsh --out-file ~/.zsh/completions/_jira-cli
 ```
 
-若 `~/.zsh/completions` 已在 `fpath` 中，可将脚本保存到该目录，供新终端自动加载：
-`jira-cli completion zsh > ~/.zsh/completions/_jira-cli`。支持命令、子命令、选项、输出格式及
-`--profile` 名称。输入 `jira-cli issue ` 后按 Tab 可看到 `get`、`transitions` 和各自的中文说明。
+如果这个目录还没加入 `fpath`，在 `${ZDOTDIR:-$HOME}/.zshrc` 里加入下面这行，放在已有的 `compinit` 或调用它的框架之前：
+
+```zsh
+fpath=(~/.zsh/completions $fpath)
+```
+
+如果启动文件还没有初始化补全，就在下一行加上 `autoload -Uz compinit && compinit`。新开 zsh，输入 `jira-cli ver` 再按 Tab，应补全为 `version`。如果缓存漏掉了新脚本，在这个终端运行一次 `autoload -Uz compinit && compinit` 即可刷新。升级 CLI 后重新执行生成脚本的命令。
+
+只想在当前 zsh 临时使用时，执行 `autoload -Uz compinit && compinit`，再执行 `source <(jira-cli completion zsh)`。也支持为 bash、fish、powershell 和 elvish 生成脚本。
+
+补全说明默认使用英文。在 `jira-cli init` 中可以选择英文或中文，也可以随时运行 `jira-cli config set language zh` 切换到中文。用 `en` 切回英文，用 `jira-cli config show` 查看当前设置。该设置适用于此 CLI 的所有 profile。
+
+支持命令、子命令、选项、输出格式及
+`--profile` 名称。输入 `jira-cli issue ` 后按 Tab 可看到 `get`、`transitions` 和所选语言的说明。
 输入 `jira-cli comment list DEMO-101 --` 后按 Tab 可查看分页等选项的用途。
-补全只读取本地命令定义和按需读取的 profile 名称，不访问 Jira 或钥匙串。
+补全从本地配置读取语言和 profile 名称，整个过程可以离线完成。
 
-**补全文件已安装，但按 Tab 没反应时**，先在当前 zsh 中运行一次：
-
-```zsh
-autoload -Uz compinit && compinit
-```
-
-然后输入 `jira-cli ver` 并按 Tab，应补全为 `jira-cli version`。如果启动配置使用
-`compinit -C`，它会沿用已有缓存，可能漏掉新安装的补全文件。一次刷新验证通过后，
-保留原有的 `~/.zshrc` 即可。若仍未生效，再运行 `print -rl -- $fpath` 检查补全目录，
-并用 `bindkey '^I'` 查看 Tab 的绑定。
+如果启动配置使用 `compinit -C`，已有缓存可能漏掉新脚本。刷新后若仍未生效，用 `print -rl -- $fpath` 检查目录，并用 `bindkey '^I'` 查看 Tab 绑定。
 
 ## 配置 Jira
 
-### macOS 首次配置
+### 选择凭据存储
 
-在交互式终端运行 `jira-cli init`。依次输入 Jira 基地址（例如 `https://jira.example.com`）、
-自选的 profile 名称（例如 `work`）、用户名（Cloud 使用邮箱）和 API Token。输入 token 时隐藏回显。
-CLI 通过输入站点的 `/myself` 验证 Basic 认证，通过后将 token 保存到 macOS 钥匙串，并激活该 profile。
+`jira-cli config show --json` 的 `data.credentialStore` 表示后续登录使用的默认存储。各 profile 的 `credentialStore` 表示其已有托管凭据所在位置，没有托管凭据时为 `null`。默认 `keychain` 使用 macOS 钥匙串。若决定使用私有明文文件，请在自己的 POSIX 交互式终端运行命令并确认。文件位于 `<配置文件>.credentials/`，目录权限 0700，每份凭据文件权限 0600。
+
+```sh
+jira-cli config set credential-store file
+jira-cli auth login --profile work
+jira-cli config set credential-store keychain --migrate
+jira-cli --profile work auth status
+```
+
+切换默认存储只影响后续登录，已有托管凭据仍从原来后端读取。`--migrate` 会逐项回读验证，新副本全部可用后才切换引用、清理旧凭据。回执有 `credentialStore` 及实际迁移数量 `migrated`。若清理旧副本时后端不可用，恢复访问后重新运行同一条配置命令即可重试。`JIRA_TOKEN`、`JIRA_TOKEN_FILE` 与用户指定的外部 token 文件继续由用户管理。
+
+### 交互式初始化
+
+在交互式终端运行 `jira-cli init [NAME]`，选择已有或新建 profile、补全语言和 Skill 安装目标。默认安装到 Codex 和 Claude，可选择 `skip`。连接保存后，若可选 Skill 安装失败，向导仍返回成功，警告会给出可直接重试的 `skills install --target` 命令。输入 Jira 基地址（例如 `https://jira.example.com`）、用户名（Cloud 使用邮箱）及隐藏回显的 API Token。向导通过站点的 `/myself` 验证身份，失败时可重试、编辑或取消。验证成功后保存到所选存储并激活 profile。新站点使用 Basic；已有 Bearer 配置继续使用 Bearer。
+
+用 `auth login --profile NAME --token-stdin` 可从标准输入接收单行 token 并写入当前默认凭据存储。Basic profile 需要预先配置用户名。显式传入 `--no-verify` 可跳过联网验证，此时回执为 `verified: false`。
 
 ```sh
 jira-cli --profile work doctor
@@ -105,7 +137,7 @@ jira-cli --profile work doctor
 `jira-cli profile show` 显示选中的连接，`profile show NAME` 可查看指定连接。
 `jira-cli profile add NAME --base-url URL` 添加连接，`jira-cli profile use NAME` 切换默认项。
 原有 `config set/use/show` 使用同一份配置。默认位置为
-`~/.config/jira-cli/config.json`，可用 `--config FILE` 或 `JIRA_CONFIG` 指定。
+`~/.config/jira-cli/config.json`，可用 `--config-file FILE`、`--config FILE` 或 `JIRA_CONFIG` 指定。
 密码管理器可以向进程注入 `JIRA_TOKEN`。已有专属凭据文件时也可指定
 `--token-file /absolute/path`，文件须归自己所有、权限为 0600，且不能是符号链接。
 配置文件只保存连接参数以及钥匙串引用或凭据文件路径。`auth status` 显示本地凭据来源，`doctor` 通过 `/myself` 的账号标识验证身份。
@@ -202,10 +234,10 @@ CLI 不提供快照一致性，也不会按 key 去重掩盖变化。
 
 ```json
 {
-  "schemaVersion": 1,
-  "ok": true,
+  "schemaVersion": "1",
   "command": "search",
-  "data": { "items": [], "hasMore": false, "nextCursor": null }
+  "data": { "items": [], "hasMore": false, "nextCursor": null },
+  "meta": {}
 }
 ```
 
@@ -218,7 +250,7 @@ Data Center 项目列表接口本身不分页，返回全部可见项目，分�
 `--format markdown` 仅用于 `issue get`；ADF 格式、图片和复杂节点可能丢失，JSON 保留原始字段。
 `--out` 原子替换目标文件，成功后 stdout 返回保存信息；API 失败不覆盖已有文件。
 
-文本模式在 stderr 显示错误码和处理提示；JSON 模式的失败只在 stderr 输出 `{schemaVersion:1,ok:false,error:{code,message,hint?,status?,reason?}}`。
+文本模式在 stderr 显示错误码和处理提示；JSON 模式的失败只在 stderr 输出 `{schemaVersion:"1",command?,error:{code,message,hint?,status?,reason?}}`。
 退出码：0 成功，2 表示未知选项等用法错误或本地文件操作错误，3 表示缺少 profile、已保存的配置无效、认证或权限错误，4 网络错误，5 服务端/协议/分页错误。
 网络失败保留 `code=NETWORK_ERROR` 和退出码 4，另用 `reason` 区分 `dns`、`timeout`、
 `tls`、`connection` 或无法分类的 `network`。只依据已知异常代码分类，不输出原始异常内容。
@@ -284,6 +316,14 @@ npm run test:live -- --profile work --issue DEMO-101 --extended
 
 ## 离线预览与文件导出
 
+从 0.11 起，成功 JSON 的命令名用点连接，如 `profile.list`，警告放在 `meta.warnings`。依赖旧 `ok` 字段的脚本可检查退出码及 stderr 的 `error.code`。本地配置文件继续使用数字版 schema。普通 `version` 可输出结构化结果，`--version`、`-V`、`-v` 单独使用时输出版本号。支持 `--json`、`--output raw|text` 及优先输出裸数据的 `--raw`。请求超时可用 `--timeout-seconds N` 或旧的 `--timeout N` 设置，单位均为秒。
+
+`profile list` 和 `config show` 均可从 `data.current` 和 `data.profiles[]` 读取当前项与列表，每项有 `name`。添加 profile 后用 `profile use NAME`、`config use NAME` 或 `config set default-profile NAME` 选为默认项，也可以在添加时传入 `--activate`。删除当前项后需要重新选择。新名称的首字符须是 ASCII 字母或数字，其余位置还可使用 `._-`，最长 64 个字符。
+
+`--out-file PATH` 支持所有公开命令，自动创建父目录并在成功时原子替换文件，stdout 为空。补全脚本和 Skill Markdown 保留原文。需要旧版导出回执时，在原有数据命令上使用 `--out PATH`。
+
+预览显示当前 Jira 部署类型的首个 HTTP 请求。导出实际列表时可加 --all 读取后续分页。
+
 离线生成请求计划。
 
 ```sh
@@ -296,4 +336,4 @@ jira-cli --dry-run search 'project = DEMO' --limit 20 --out-file plan.json
 jira-cli search 'project = DEMO' --limit 20 --out-file result.json
 ```
 
-Tab 补全配置见[zsh 自动补全](#zsh-自动补全)。
+Tab 补全配置见[Shell 自动补全](#shell-自动补全)。

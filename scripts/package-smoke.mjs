@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -51,16 +51,52 @@ try {
   env.JIRA_BASE_URL = base;
   env.JIRA_SMOKE_REQUEST_LOG = requestLog;
   const preload = mocked ? ['--import', pathToFileURL(join(root, 'scripts/fixture-preload.mjs')).href] : [];
-  async function run(args, overrides = {}) { return exec(process.execPath, [...preload, bin, ...args], { env: { ...env, ...overrides }, cwd: temporary, timeout: 10000 }); }
+  function run(args, overrides = {}, input) {
+    const child = exec(process.execPath, [...preload, bin, ...args], {env: {...env, ...overrides}, cwd: temporary, timeout: 10000});
+    if (input !== undefined) child.child.stdin.end(input);
+    return child;
+  }
   async function data(args, overrides) { return JSON.parse((await run(args, overrides)).stdout).data; }
   assert.equal((await data(['version'])).version, JSON.parse(await readFile(join(root, 'package.json'))).version);
-  assert.equal((await run(['skills', 'show'])).stdout, await readFile(join(root, 'skills/jira-cli/SKILL.md'), 'utf8'));
+  assert.equal((await run(['skill', 'show'])).stdout, await readFile(join(root, 'skills/jira-cli/SKILL.md'), 'utf8'));
+  const genericFile = join(temporary, 'nested', 'profile-list.json');
+  assert.equal((await run(['profile', 'list', '--out-file', genericFile])).stdout, '');
+  assert.deepEqual(JSON.parse(await readFile(genericFile, 'utf8')), {
+    schemaVersion: '1', command: 'profile.list', data: {current: null, profiles: []}, meta: {},
+  });
+  assert.equal((await run(['-v'])).stdout.trim(), (await data(['version'])).version);
+  const skillEnv = {HOME: temporary, CLAUDE_CONFIG_DIR: join(temporary, 'claude')};
+  const installed = await data(['skills', 'install'], skillEnv);
+  assert.deepEqual(installed.map(row => row.status), ['installed', 'installed']);
+  await writeFile(join(installed[0].path, 'user.md'), 'keep me');
+  await writeFile(installed[0].filePath, 'modified');
+  assert.deepEqual((await data(['skills', 'status'], skillEnv))[0].changedFiles, ['SKILL.md']);
+  assert.deepEqual((await data(['skills', 'install'], skillEnv)).map(row => row.status), ['updated', 'unchanged']);
+  assert.equal(await readFile(join(installed[0].path, 'user.md'), 'utf8'), 'keep me');
+  if (process.platform !== 'win32') {
+    const managedConfig = join(temporary, 'managed.json');
+    const isolated = {JIRA_CONFIG: managedConfig, JIRA_TOKEN: undefined, JIRA_BASE_URL: undefined};
+    await assert.rejects(run(['config', 'set', 'credential-store', 'file'], isolated),
+      error => JSON.parse(error.stderr).error.code === 'CONFIRMATION_REQUIRED');
+    // A previously confirmed file-backed installation. This fixture never accesses a real keychain.
+    await writeFile(managedConfig, JSON.stringify({schemaVersion: 1, credentialStore: 'file', profiles: {}}), {mode: 0o600});
+    await run(['profile', 'add', 'managed', '--base-url', base, '--auth', 'bearer', '--activate'], isolated);
+    const login = await run(['auth', 'login', '--token-stdin'], isolated, 'fixture-managed-token\n');
+    assert.equal(JSON.parse(login.stdout).data.verified, true);
+    assert(!login.stdout.includes('fixture-managed-token'));
+    assert.equal((await data(['auth', 'status'], isolated)).credentialSource, 'file');
+    assert.equal((await data(['config', 'set', 'credential-store', 'keychain'], isolated)).migrated, 0);
+    assert.equal((await data(['auth', 'check'], isolated)).authenticated, true);
+    assert(!(await readFile(managedConfig, 'utf8')).includes('fixture-managed-token'));
+    await run(['auth', 'logout'], isolated);
+    assert.equal((await readdir(managedConfig + '.credentials')).length, 0);
+  }
   const help = (await run(['--help'])).stdout;
   assert(help.includes('issue get') && help.includes('jira-cli init'));
   assert((await run(['completion', 'zsh'])).stdout.startsWith('#compdef jira-cli'));
   assert.match((await run(['version', '--format', 'text'])).stdout, /^jira-cli /);
   await assert.rejects(run(['init']), error => {
-    assert.equal(JSON.parse(error.stderr).error.code, process.platform === 'darwin' ? 'TTY_REQUIRED' : 'KEYCHAIN_UNAVAILABLE');
+    assert.equal(JSON.parse(error.stderr).error.code, 'TTY_REQUIRED');
     assert.equal(error.stdout, '');
     return true;
   });

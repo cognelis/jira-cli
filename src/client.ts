@@ -9,9 +9,13 @@ export interface ListOptions { limit: number; cursor?: string; all?: boolean; ma
 type Position = number | string;
 export const defaultFields = 'summary,description,status,assignee,reporter,priority,issuetype,project,created,updated,labels,components,attachment,issuelinks,subtasks,duedate,comment';
 
+export class RequestPreview extends Error {
+  constructor(readonly plan: { executed: false; method: string; path: string; query: Record<string, string>; body?: unknown }) { super('Offline request preview'); }
+}
+
 export class JiraClient {
   readonly prefix: string;
-  constructor(readonly config: Connection, private fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch) {
+  constructor(readonly config: Connection, private fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch, private preview = false) {
     this.prefix = `/rest/api/${config.flavor === 'cloud' ? '3' : '2'}`;
   }
   private redact(message: string): string {
@@ -27,6 +31,7 @@ export class JiraClient {
     if (!/^\/[a-zA-Z0-9/_-]+$/.test(path)) throw new CliError('INVALID_ROUTE', 'Invalid Jira API route.');
     const url = new URL(`${this.config.baseUrl}${this.prefix}${path}`);
     for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+    if (this.preview) throw new RequestPreview({ executed: false, method: body === undefined ? 'GET' : 'POST', path: url.pathname, query, body });
     const headers: Record<string, string> = { accept: 'application/json', 'user-agent': `jira-cli/${manifest.version}` };
     if (this.config.auth === 'bearer') headers.authorization = `Bearer ${this.config.token}`;
     if (this.config.auth === 'basic') headers.authorization = `Basic ${Buffer.from(`${this.config.username}:${this.config.token}`).toString('base64')}`;
