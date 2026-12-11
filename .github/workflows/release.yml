@@ -46,7 +46,7 @@ jobs:
       - name: Start the packaged CLI on the oldest supported LTS
         run: |
           npm install --prefix "$RUNNER_TEMP/lts" --offline --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP"/cognelis-jira-cli-*.tgz
-          test "$("$RUNNER_TEMP/lts/node_modules/.bin/jira-cli" --version --format text)" = "jira-cli ${GITHUB_REF_NAME#v}"
+          test "$("$RUNNER_TEMP/lts/node_modules/.bin/jira-cli" --version)" = "${GITHUB_REF_NAME#v}"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: npm-package
