@@ -32,7 +32,7 @@ jira-cli issue get DEMO-101
 | Manage a profile | `profile add/update/list/show/use/remove` |
 | Check authentication | `auth status` inspects local settings. `auth check` verifies identity with the service. Use `auth login/logout` to manage the saved credential. |
 | Inspect configuration | `config path`, `config show`, `config use NAME`, `config set` (settings vary by CLI) |
-| Read or maintain the Agent Skill | `skill show` prints bundled Markdown. `skill status/install --target codex\|claude\|all` inspects or refreshes installed copies. The plural `skills` works too. |
+| Read or maintain the Agent Skill | `skill show` prints bundled Markdown. `skill status/install --target NAME` inspects or refreshes installed copies. The plural `skills` works too. |
 
 Prefix each command with `jira-cli`. For example, `jira-cli skill show` works before login. Use `jira-cli profile list --output json` in a script and `jira-cli completion zsh` for shell completion.
 
@@ -109,6 +109,24 @@ A list returns one page by default. `--limit` sets page size (1–100); use `--a
 Errors go to stderr. Exit codes are 0 for success, 2 for invalid arguments or local file operations, 3 for a missing profile, invalid saved configuration, authentication or permission errors, 4 for network failures, and 5 for server, protocol or pagination failures. Network errors distinguish DNS, timeout, TLS and connection problems. Requests have a 10 MiB response limit and a configurable timeout (`--timeout` or `JIRA_TIMEOUT`). Transient HTTP failures use bounded retries. The client rejects cross-site issue URLs, redirects and plain HTTP except on loopback.
 
 ## Agent Skill
+
+The default installs to the shared `~/.agents/skills/` directory and Claude Code’s `~/.claude/skills/`. Both `all` and `both` select just these two destinations. Set `CLAUDE_CONFIG_DIR` to use its `skills/` subdirectory for Claude. The `skill` alias also works.
+
+```sh
+jira-cli skills targets
+jira-cli skills install --target agents --dry-run
+jira-cli skills install --target agents
+jira-cli skills install --target trae-cn
+jira-cli skills install --dir "$PWD/.agents/skills"
+jira-cli skills status --dir "$PWD/.agents/skills" --json
+```
+
+- `agents`, `codex`, `cursor`, `gemini`, `copilot`, `opencode`, `kimi` and `qwen` share a directory. Other local agents that read this directory can see the same files. `skills targets` lists names and resolved roots without probing for installed clients.
+- `claude`, `antigravity`, `trae`, `trae-cn`, `codebuddy`, `hermes`, `qoder` and `windsurf` use dedicated directories. Select them individually when needed to avoid duplicate discovery.
+- `--dir ROOT` writes only to `<skill-name>/` under that root. Relative paths work. Omit `--target` and pass the same root again to check or refresh it.
+- `skills install --dry-run` compares files without installing them. Its JSON command is `skills.plan`. Review differences before dropping `--dry-run`. Installation replaces edited managed files and preserves extra files. Reload the agent afterward. `current` means the files match the bundle.
+
+The bundle records its CLI version in `metadata.cli-version`. Older copies with a top-level `version` remain readable.
 
 Run `jira-cli skills show` to read the bundled Markdown instructions offline. Install the bundled guide with `jira-cli skills install --target codex` (or `claude` or `all`). Run `skills status` to compare installed copies. Both commands return the skill directory in `path` and the full Markdown filename in `filePath`. Status includes bundled and installed versions. `missingFiles`, `changedFiles` and `unreadableFiles` are relative to `path`. Installation preflights every selected target and replaces only the bundled file. Local edits to `SKILL.md` are replaced on an explicit install, while additional files remain yours. Symlinks in a managed directory or at `SKILL.md` are reported as unreadable.
 

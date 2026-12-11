@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-11
+
+### Added
+
+- List local Skill roots with `skills targets`. Use `skills install` or `skills status` with `--target agents`, a named client, or `--dir ROOT`. Preview installation with `--dry-run`. Existing `codex`, `claude` and default two-destination calls remain supported. `all` and `both` select only those two destinations. The bundled Skill now records the CLI version in `metadata.cli-version`. Older top-level `version` fields remain readable.
+
 ## [0.12.1] - 2026-11-30
 
 - Ship the agent Skill in English for both Codex and Claude. The completion language setting continues to control shell descriptions.

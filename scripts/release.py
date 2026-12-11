@@ -17,7 +17,7 @@ def main():
     skill_path = ROOT / 'skills/jira-cli/SKILL.md'
     skill = skill_path.read_text()
     header, separator, body = skill.partition('\n---\n')
-    if not separator or not header.startswith('---\n') or re.findall(r'^version: (.*)$', header, re.M) != [version]:
+    if not separator or not header.startswith('---\n') or re.findall(r'^  cli-version: (.*)$', header, re.M) != [version]:
         raise ValueError('Bundled Skill version must match package.json')
     plugins = {}
     for path in (ROOT / 'skills/.codex-plugin/plugin.json', ROOT / 'skills/.claude-plugin/plugin.json'):
@@ -48,7 +48,7 @@ def main():
     next_version = '.'.join(map(str, parts))
     if f'## [{next_version}]' in changelog:
         raise ValueError('Duplicate release')
-    updated_header = re.sub(r'^version: .*$', f'version: {next_version}', header, flags=re.M)
+    updated_header = re.sub(r'^  cli-version: .*$', f'  cli-version: {next_version}', header, flags=re.M)
     skill_path.write_text(updated_header + separator + body)
     for path, manifest in plugins.items():
         manifest['version'] = next_version

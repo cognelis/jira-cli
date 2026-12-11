@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { JiraClient } from './client';
 import { baseUrl, completionLanguage, checkName, configPath, inferFlavor, profile, readConfig, updateConfig, type Config, type Flags } from './config';
 import { CliError } from './errors';
+import { skillTargetNames } from './skill-targets';
 import { manageSkills } from './skills';
 
 function prompt(label: string, hidden = false): string {
@@ -71,8 +72,8 @@ export async function guidedInit(flags: Flags, env: NodeJS.ProcessEnv, ask = pro
   checkName(name, Boolean(saved));
   const language = completionLanguage(ask(`Completion language / 补全语言 (en/zh) [${config.language ?? 'en'}]： `).trim() || config.language || 'en');
   let selection = '';
-  while (!['skip', 'codex', 'claude', 'all'].includes(selection)) {
-    selection = ask('安装 Skill (codex/claude/all/skip) [all]： ').trim().toLowerCase() || 'all';
+  while (!['skip', ...skillTargetNames].includes(selection)) {
+    selection = ask('安装 Skill (agents 共享/codex/claude/all/skip，其他见 skills targets) [all]： ').trim().toLowerCase() || 'all';
   }
   let target = '';
   let credentials: {username: string; token: string} | undefined;

@@ -37,7 +37,7 @@ jira-cli issue get DEMO-101
 | 管理连接配置 | `profile add/update/list/show/use/remove` |
 | 管理认证 | `auth status` 查看本地凭据来源，`auth check` 向服务验证身份。用 `auth login/logout` 保存或移除登录。 |
 | 管理配置文件 | `config path`、`config show`、`config use NAME`、`config set`（可设置的项目因 CLI 而异） |
-| 阅读或维护 Agent Skill | `skill show` 输出内置 Markdown；`skill status/install --target codex\|claude\|all` 检查或更新已安装的副本。也可以用复数 `skills`。 |
+| 阅读或维护 Agent Skill | `skill show` 输出内置 Markdown；`skill status/install --target NAME` 检查或更新已安装的副本。也可以用复数 `skills`。 |
 
 命令前加 `jira-cli`。例如，首次登录前就能运行 `jira-cli skill show`。脚本可用 `jira-cli profile list --output json`，生成补全脚本可用 `jira-cli completion zsh`。
 
@@ -53,6 +53,24 @@ jira-cli issue get DEMO-101
 | `jira-cli skills status --json` | 逐项读取 `.data[].status`。检查成功返回 0，其中仍可有 `missing` 项。 |
 
 ## Agent Skill
+
+默认安装到共享目录 `~/.agents/skills/` 和 Claude Code 的 `~/.claude/skills/`。`all` 与 `both` 都只选这两处。设置 `CLAUDE_CONFIG_DIR` 后，Claude 副本改用该目录下的 `skills/`。`skill` 和 `skills` 两种命令写法都可用。
+
+```sh
+jira-cli skills targets
+jira-cli skills install --target agents --dry-run
+jira-cli skills install --target agents
+jira-cli skills install --target trae-cn
+jira-cli skills install --dir "$PWD/.agents/skills"
+jira-cli skills status --dir "$PWD/.agents/skills" --json
+```
+
+- `agents`、`codex`、`cursor`、`gemini`、`copilot`、`opencode`、`kimi` 和 `qwen` 等名称共用一个目录。其他读取该目录的本地 Agent 也能看到这些文件。`skills targets` 列出每个名称和解析后的根目录，不检测客户端是否已安装。
+- `claude`、`antigravity`、`trae`、`trae-cn`、`codebuddy`、`hermes`、`qoder`、`windsurf` 各用专属目录。按需指定，避免在同一客户端中重复加载。
+- `--dir ROOT` 只写指定根目录下的 `<Skill 名>/`，可以使用相对路径。不要同时传 `--target`。检查或更新自定义目录时需再次指定该路径。
+- `skills install --dry-run` 只比较文件，JSON 命令名为 `skills.plan`。确认差异后，去掉 `--dry-run` 执行安装。安装会替换有改动的托管文件，保留额外文件。`current` 只说明内容匹配，更新后请重新加载 Agent。
+
+随包版本写在 `metadata.cli-version` 中，旧副本的顶层 `version` 仍可读取。
 
 运行 `jira-cli skills show` 可离线读取随包提供的 Agent Skill；用 `jira-cli skills install --target codex` 安装，也可以选择 `claude` 或 `all`。安装与状态回执的 `path` 指向 Skill 目录，`filePath` 指向完整的 Markdown 文件。用 `skills status` 查看随包版本、已安装版本及相对目录的缺失文件（`missingFiles`）和变动文件（`changedFiles`）。`unreadableFiles` 列出无法读取的托管文件。安装前会检查所有已选目标。显式安装会覆盖本地改写的 `SKILL.md`，保留同目录的额外文件；托管目录或文件是符号链接时会拒绝安装。
 

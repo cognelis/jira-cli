@@ -173,7 +173,7 @@ test('skill maintenance uses only the selected agent directory, even with broken
   expect((await status())[1]).toMatchObject({path: row.path, filePath: row.filePath, installedVersion: row.bundledVersion, missingFiles: [], changedFiles: []});
   expect((await status())[0]).toMatchObject({installedVersion: null, missingFiles: ['SKILL.md'], changedFiles: []});
   expect((await install()).json().data[0].status).toBe('unchanged');
-  await writeFile(row.filePath, markdown.replace(/^version: .+$/m, 'version: 0.0.1'));
+  await writeFile(row.filePath, markdown.replace(/^metadata:\n  cli-version: .+$/m, 'version: 0.0.1'));
   expect((await status())[1]).toMatchObject({status: 'different', bundledVersion: row.bundledVersion, installedVersion: '0.0.1', changedFiles: ['SKILL.md'], missingFiles: []});
   expect((await install()).json().data[0].status).toBe('updated');
   expect((await command(['skill', 'status', '--output', 'table'])).stdout).toContain('current');
@@ -287,4 +287,28 @@ test('Skill installation preflights all targets and preserves user files when re
   expect((await status())[0].unreadableFiles).toEqual(['SKILL.md']);
   expect((await install()).code).not.toBe(0);
   await chmod(codex.filePath, 0o600);
+});
+
+test('Skill target catalog, custom roots, previews and compatibility aliases work offline', async () => {
+  const local = { HOME: directory, CLAUDE_CONFIG_DIR: join(directory, 'claude') };
+  const skills = (...args: string[]) => cli(['skills', ...args], local);
+  const roots = (await skills('targets')).json().data;
+  expect(roots).toContainEqual({ target: 'agents', path: join(directory, '.agents/skills') });
+  expect(roots).toContainEqual({ target: 'claude', path: join(directory, 'claude/skills') });
+  expect((await skills('status', '--target', 'both')).json().data).toHaveLength(2);
+  const dir = join(directory, 'custom root');
+  expect((await skills('install', '--dir', dir, '--target', 'all')).code).toBe(2);
+  expect((await skills('install', '--dir', dir, '--dry-run')).json().command).toBe('skills.plan');
+  const preview = await skills('install', '--dir', dir, '--dry-run', '--output', 'table');
+  expect(preview.stdout).toBe(`custom  missing  ${join(dir, 'jira-cli')}\n`);
+  expect(await Bun.file(join(dir, 'jira-cli/SKILL.md')).exists()).toBe(false);
+  expect((await skills('install', '--dir', dir)).json().data[0].agent).toBe('custom');
+  expect((await skills('status', '--dir', dir)).json().data[0].status).toBe('current');
+  expect((await skills('install', '--target', 'cursor')).json().data[0].path).toBe(join(directory, '.agents/skills/jira-cli'));
+  expect((await skills('install', '--target', 'codex')).json().data[0].status).toBe('unchanged');
+  expect((await skills('install', '--target', 'trae-cn')).json().data[0].path).toBe(join(directory, '.trae-cn/skills/jira-cli'));
+  const link = join(directory, 'link');
+  await symlink(dir, link);
+  expect((await skills('install', '--dir', link)).code).not.toBe(0);
+  expect((await skills('status', '--target', 'claude')).json().data[0].status).toBe('missing');
 });

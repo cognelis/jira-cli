@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { selectSkillRoots } from './skill-targets';
+import { dirname, join } from 'node:path';
 import { atomicWrite } from './config';
 import { CliError } from './errors';
 import manifest from '../package.json';
@@ -11,9 +11,9 @@ export function bundledMarkdown() {
 }
 
 async function skillDirectories(root: string, create = false) {
-  const levels = [root, join(root, 'skills'), join(root, 'skills', 'jira-cli')];
+  const levels = [dirname(root), root, join(root, 'jira-cli')];
   for (const path of levels) {
-    if (create) await mkdir(path, {recursive: path === root, mode: 0o700}).catch(error => {
+    if (create) await mkdir(path, {recursive: path === levels[0], mode: 0o700}).catch(error => {
       if (error.code !== 'EEXIST') throw error;
     });
     const stat = await lstat(path);
@@ -31,21 +31,18 @@ async function compare(root: string, path: string, expected: Buffer) {
       if (stat.size > 1024 * 1024) return {status: 'different'};
       const content = await file.readFile();
       const header = content.toString('utf8', 0, 2048).split('\n---\n', 1)[0];
-      const version = /^version: (\d+\.\d+\.\d+)$/m.exec(header)?.[1];
+      const version = /^(?:version|  cli-version): (\d+\.\d+\.\d+)$/m.exec(header)?.[1];
       return {status: content.equals(expected) ? 'current' : 'different', version};
     } finally { await file.close(); }
   } catch (e) { return {status: (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable'}; }
 }
 
-export async function manageSkills(install: boolean, target: string, env: NodeJS.ProcessEnv) {
-  if (!['all', 'codex', 'claude'].includes(target)) throw new CliError('INVALID_ARGUMENT', '--target must be all, codex or claude.');
-  const home = env.HOME || homedir();
-  const roots = { codex: join(home, '.agents'), claude: env.CLAUDE_CONFIG_DIR || join(home, '.claude') };
+export async function manageSkills(install: boolean, target: string | undefined, env: NodeJS.ProcessEnv, dir?: string) {
+  const roots = selectSkillRoots(target, dir, env);
   const markdown = await bundledMarkdown();
   const plans = [];
-  for (const [agent, root] of Object.entries(roots)) {
-    if (target !== 'all' && agent !== target) continue;
-    const path = join(root, 'skills', 'jira-cli');
+  for (const {target: agent, path: root} of roots) {
+    const path = join(root, 'jira-cli');
     const filePath = join(path, 'SKILL.md');
     const installed = await compare(root, filePath, Buffer.from(markdown));
     if (install && installed.status === 'unreadable') throw new CliError('SKILL_UNREADABLE', 'Cannot safely inspect the installed Jira Skill.');

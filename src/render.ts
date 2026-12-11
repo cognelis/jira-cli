@@ -96,6 +96,7 @@ export function humanOutput(command: string, data: unknown, terminal?: NodeJS.Pr
       indent(bodyText(row.body)),
     ].join('\n');
   }
+  if (command === 'skills targets' && Array.isArray(data)) return data.map(row => [row.target, row.path].map(display).join('  ')).join('\n') + '\n';
   if ((command === 'skills status' || command === 'skills install') && Array.isArray(data)) {
     return data.map(row => [row.target, row.status, row.path].map(display).join('  ')).join('\n') + '\n';
   }

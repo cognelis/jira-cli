@@ -1,3 +1,4 @@
+import { skillTargetLabel, skillTargetNames } from './skill-targets';
 import { configPath, readConfig } from './config';
 
 export const zshCompletion = `#compdef jira-cli
@@ -10,6 +11,7 @@ _jira-cli() {
   local line value description group output
 
   case "\${words[CURRENT-1]}" in
+    --dir) _files -/; return ;;
     --config|--config-file|--out|--out-file|--token-file) _files; return ;;
   esac
   if compset -P '--(config|config-file|out|out-file|token-file)='; then _files; return; fi
@@ -85,11 +87,13 @@ complete -c jira-cli -f -a '(__jira_cli_complete)'
 `,
 };
 
-const enums: Record<string, string[]> = { output: ['auto', 'table', 'json', 'text', 'raw'], target: ['all', 'codex', 'claude'], auth: ['basic', 'bearer', 'none'], flavor: ['cloud', 'datacenter'] };
+const enums: Record<string, string[]> = { output: ['auto', 'table', 'json', 'text', 'raw'], target: skillTargetNames, auth: ['basic', 'bearer', 'none'], flavor: ['cloud', 'datacenter'] };
 const lists = ['search', 'comment list', 'attachment list', 'project list', 'field list', 'issue transitions', 'profile list'];
 const labels: Record<string, [string, string]> = {
   'skills status': ["Check installed Skill files", "检查已安装的 Skill 文件"],
   'skills install': ["Install or update Skills", "安装或更新 Skill"],
+  "skills targets": ["List Skill targets and directories", "列出 Skill 目标和目录"],
+  "--dir": ["Choose a skills root directory", "指定 Skill 根目录"],
   '--target': ["Select an agent", "选择 Agent"],
   'config path': ["Show the configuration file path", "显示配置文件路径"],
   'profile update': ["Update a profile", "更新 profile"],
@@ -176,9 +180,6 @@ const labels: Record<string, [string, string]> = {
   'output raw': ["JSON payload", "JSON 数据"],
   'output table': ["Table", "表格"],
   'output text': ["Text", "文本"],
-  'target all': ["Codex and Claude Code", "Codex 和 Claude Code"],
-  'target codex': ["Codex only", "仅 Codex"],
-  'target claude': ["Claude Code only", "仅 Claude Code"],
 };
 export function formats(command: string): string[] {
   return ['json', 'text', ...(command === 'issue get' ? ['markdown'] : []), ...(lists.includes(command) ? ['ndjson'] : [])];
@@ -187,7 +188,7 @@ export function formats(command: string): string[] {
 export function commandGlobals(command: string, globals: string[]): string[] {
   if (/^(?:issue |comment |project |field |attachment |search$|whoami$)/.test(command)) return [...globals, 'dry-run'];
   if (command === 'auth login' || command === 'auth logout') return ['config', 'profile', 'format', 'out'];
-  if (command === 'skills status' || command === 'skills install') return ['format', 'out'];
+  if (command.startsWith('skills ') && command !== 'skills show') return ['format', 'out'];
   if (command.startsWith('profile ')) return ['config', 'format', 'out'];
   if (command === 'init') return ['config', 'format'];
   return command === 'completion' || command === 'skills show' ? [] : globals;
@@ -242,7 +243,7 @@ export async function suggestions(words: string[], env: NodeJS.ProcessEnv, comma
     const isValue = Boolean(valueContext || command === 'completion');
     const context = valueContext || (positional.length && !value.startsWith('-') ? command : '');
     const key = context ? context + ' ' + token : token;
-    const description = labels[key]?.[chinese ? 1 : 0] ?? '';
+    const description = (context === 'target' ? skillTargetLabel(token) : labels[key])?.[chinese ? 1 : 0] ?? '';
     if (describe === 'menu') {
       return [value, description, isValue ? 'value' : value.startsWith('-') ? 'option' : 'command'].join('\t');
     }

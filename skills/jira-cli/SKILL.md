@@ -1,10 +1,13 @@
 ---
 name: jira-cli
-version: 0.12.1
 description: Use jira-cli to read Jira Cloud or Data Center issues, search with JQL, retrieve comments and attachment metadata, select a site by profile, and export JSON, NDJSON or Markdown.
+metadata:
+  cli-version: 0.13.0
 ---
 
 # Read Jira issues with jira-cli
+
+Run `jira-cli skills targets` for local installation roots. Use `skills install --target agents` for the shared directory, `--target claude` for Claude Code, or `--dir ROOT` for a project or custom skills root. Do not combine `--dir` with `--target`. Preview changes with `skills install --dry-run` using the same selection. Check `skills status` before replacing local edits. The default (`all` or `both`) keeps the Codex and Claude destinations.
 
 ## Select a site and verify the account
 
@@ -73,6 +76,6 @@ Lists return one page by default. `--limit` sets the page size. When JSON report
 
 Check the exit code and `error.code` on stderr. Invalid configuration or a missing profile returns exit code 3. For HTTP 401 check credentials, for 403 check permissions, and for 404 check the site, issue key and visibility. Network errors include `error.reason` to distinguish DNS, TLS and timeout failures.
 
-`jira-cli help issue get` lists command options. Read this guide offline with `jira-cli skills show`. Use `jira-cli skills status` to inspect installed copies. Check `changedFiles` and `unreadableFiles` before running `skills install --target` with `codex`, `claude` or `all`. Installation replaces modified managed Markdown and preserves additional files. If a managed path is a symlink, confirm the intended destination with the user.
+`jira-cli help issue get` lists command options. Read this guide offline with `jira-cli skills show`. Use `jira-cli skills status` to inspect installed copies. Check `changedFiles` and `unreadableFiles` before running `skills install --target NAME` or `skills install --dir ROOT`. Installation replaces modified managed Markdown and preserves additional files. If a managed path is a symlink, confirm the intended destination with the user.
 
 Completion descriptions default to English. Choose English or Chinese during `jira-cli init` or run `jira-cli config set language zh` to switch to Chinese. Use `en` to switch back and `jira-cli config show` to inspect the setting. The setting applies across profiles.
