@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-11
+
+### Changed
+
+- Declare the existing MIT license in both plugin manifests and the bundled Skill. Verify the license in the installed npm package.
+
 ## [0.13.0] - 2026-12-11
 
 ### Added

@@ -355,3 +355,7 @@ jira-cli search 'project = DEMO' --limit 20 --out-file result.json
 ```
 
 Tab 补全配置见[Shell 自动补全](#shell-自动补全)。
+
+## 许可证
+
+本项目的原创代码和文档采用 [MIT 许可证](LICENSE)。上游代码及第三方组件保留各自原有的许可和版权声明。

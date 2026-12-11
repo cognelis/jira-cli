@@ -40,7 +40,12 @@ try {
   assert(pack.files.every(f => !/\.env|config\.json|token/.test(f.path)));
   const install = join(temporary, 'install');
   await exec('npm', ['install', '--prefix', install, '--offline', '--ignore-scripts', '--no-audit', '--no-fund', join(temporary, pack.filename)], { env: npmEnv });
-  const bin = join(install, 'node_modules/@cognelis/jira-cli/bin/jira-cli.mjs');
+  const installedPackage = join(install, 'node_modules/@cognelis/jira-cli');
+  const bin = join(installedPackage, 'bin/jira-cli.mjs');
+  assert.equal(JSON.parse(await readFile(join(installedPackage, 'package.json'))).license, 'MIT');
+  const license = await readFile(join(installedPackage, 'LICENSE'), 'utf8');
+  assert.match(license, /^MIT License/);
+  assert.equal(license, await readFile(join(root, 'LICENSE'), 'utf8'));
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.startsWith('JIRA_')) delete env[key];
   env.JIRA_CONFIG = join(temporary, 'config.json');

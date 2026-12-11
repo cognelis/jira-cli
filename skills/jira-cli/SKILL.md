@@ -1,8 +1,9 @@
 ---
 name: jira-cli
 description: Use jira-cli to read Jira Cloud or Data Center issues, search with JQL, retrieve comments and attachment metadata, select a site by profile, and export JSON, NDJSON or Markdown.
+license: MIT
 metadata:
-  cli-version: 0.13.0
+  cli-version: 0.13.1
 ---
 
 # Read Jira issues with jira-cli

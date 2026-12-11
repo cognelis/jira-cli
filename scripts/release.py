@@ -11,6 +11,8 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 def main():
     package_path = ROOT / 'package.json'
     package = json.loads(package_path.read_text())
+    if package.get('license') != 'MIT':
+        raise ValueError('package.json must declare MIT')
     version = package['version']
     if not re.fullmatch(r'\d+\.\d+\.\d+', version):
         raise ValueError('Expected a plain MAJOR.MINOR.PATCH version')
@@ -19,9 +21,13 @@ def main():
     header, separator, body = skill.partition('\n---\n')
     if not separator or not header.startswith('---\n') or re.findall(r'^  cli-version: (.*)$', header, re.M) != [version]:
         raise ValueError('Bundled Skill version must match package.json')
+    if 'license: MIT' not in header.splitlines():
+        raise ValueError('Bundled Skill must declare MIT')
     plugins = {}
     for path in (ROOT / 'skills/.codex-plugin/plugin.json', ROOT / 'skills/.claude-plugin/plugin.json'):
         manifest = json.loads(path.read_text())
+        if manifest.get('license') != 'MIT':
+            raise ValueError(f'Plugin must declare MIT: {path}')
         if manifest.get('version') != version:
             raise ValueError(f'Plugin version must match package.json: {path}')
         plugins[path] = manifest
