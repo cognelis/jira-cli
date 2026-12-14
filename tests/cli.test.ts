@@ -312,3 +312,17 @@ test('Skill target catalog, custom roots, previews and compatibility aliases wor
   expect((await skills('install', '--dir', link)).code).not.toBe(0);
   expect((await skills('status', '--target', 'claude')).json().data[0].status).toBe('missing');
 });
+
+test('exports reject the active configuration before profile changes', async () => {
+  const path = env.JIRA_CONFIG!;
+  await writeFile(path, '{"schemaVersion":1,"profiles":{}}');
+  const alias = join(directory, 'alias.json');
+  await symlink(path, alias);
+  for (const flag of ['--out-file', '--out']) {
+    const result = await cli(['profile', 'add', 'demo', '--base-url', 'https://example.invalid', flag, path]);
+    expect(result.code).toBe(2);
+    expect(result.stdout).toBe('');
+  }
+  expect((await cli(['version', '--out-file', alias])).code).toBe(2);
+  expect(await readFile(path, 'utf8')).toBe('{"schemaVersion":1,"profiles":{}}');
+});

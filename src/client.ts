@@ -77,7 +77,16 @@ export class JiraClient {
         throw networkError(error);
       }
       let data: unknown;
-      try { data = JSON.parse(text); } catch { data = undefined; }
+      try {
+        // Node 22+ provides the original number token. Keep oversized integers
+        // numeric in JSON and NDJSON without rounding them through a JS Number.
+        data = JSON.parse(text, (_key, value, context?: { source?: string }) => {
+          if (typeof value === 'number' && !Number.isSafeInteger(value) && context?.source && /^-?\d+$/.test(context.source)) {
+            return (JSON as typeof JSON & { rawJSON(source: string): unknown }).rawJSON(context.source);
+          }
+          return value;
+        });
+      } catch { data = undefined; }
       if (!response.ok) {
         const code = response.status === 401 ? 'UNAUTHORIZED' : response.status === 403 ? 'FORBIDDEN' : response.status === 404 ? 'NOT_FOUND' : response.status === 429 ? 'RATE_LIMITED' : 'HTTP_ERROR';
         let detail = '';
@@ -166,11 +175,14 @@ export class JiraClient {
       let next: Position | null;
       if (tokenMode) {
         next = typeof result.nextPageToken === 'string' && result.nextPageToken ? result.nextPageToken : null;
-        if (result.isLast === true) next = null;
+        if (result.isLast === true && next !== null) throw new CliError('INVALID_PAGINATION', 'Cloud reported a final page with a continuation token.', 5);
         if (result.isLast === false && next === null) throw new CliError('INVALID_PAGINATION', 'Cloud reports more results but provides no nextPageToken.', 5);
       } else {
         if (result.startAt !== undefined && result.startAt !== pos) throw new CliError('INVALID_PAGINATION', 'Server returned a different pagination offset.', 5);
         const end = (pos as number) + rows.length;
+        if (result.isLast === true && total !== undefined && end < total) {
+          throw new CliError('INVALID_PAGINATION', 'Server reported a final page before the stated total was reached.', 5);
+        }
         const pageSize = typeof result.maxResults === 'number' && result.maxResults > 0 ? result.maxResults : options.limit;
         next = result.isLast === true ? null : result.isLast === false ? end : (total !== undefined ? end >= total : rows.length < pageSize) ? null : end;
         if (rows.length === 0 && (result.isLast === false || (total !== undefined && end < total))) throw new CliError('INVALID_PAGINATION', 'Server returned an empty page while reporting more results.', 5);

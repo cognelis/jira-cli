@@ -265,6 +265,8 @@ Data Center 项目列表接口本身不分页，返回全部可见项目，分�
 
 `--format ndjson` 仅用于列表；stdout 每行一条记录，分页提示在 stderr 的
 `_notice.pagination`。它仍会在整个本次操作成功后输出，并非边取边流式输出。
+导出时，`--out-file` 和 `--out` 都不能覆盖当前配置。末页标记与总数或续页令牌冲突时，命令返回 `INVALID_PAGINATION` 并保留旧文件。JSON 和 NDJSON 保留大整数原值，读取时请使用支持高精度整数的解析器。
+
 `--format markdown` 仅用于 `issue get`；ADF 格式、图片和复杂节点可能丢失，JSON 保留原始字段。
 `--out` 原子替换目标文件，成功后 stdout 返回保存信息；API 失败不覆盖已有文件。
 

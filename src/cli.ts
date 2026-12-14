@@ -2,6 +2,7 @@ import { skillTargets } from './skill-targets';
 import { parseArgs } from 'node:util';
 import { bundledMarkdown, manageSkills } from './skills';
 import { resolve } from 'node:path';
+import { conflictsWithConfig } from './output-path';
 import { CliError, clean, items, object } from './errors';
 import { atomicWrite, setCredentialStore, completionLanguage, updateProfile, checkName, configPath, connection, inferFlavor, profile, readConfig, updateConfig, stringFlag, type Flags } from './config';
 import { integer } from './errors';
@@ -158,6 +159,10 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
     const { command, args, flags } = parse(argv);
     commandId = command.replaceAll(' ', '.');
     const file = stringFlag(flags, 'out-file');
+    const destination = file ?? stringFlag(flags, 'out');
+    if (destination && conflictsWithConfig(destination, configPath(flags, env))) {
+      throw new CliError('INVALID_ARGUMENT', 'Output must not overwrite the Jira configuration file.');
+    }
     const emit = async (text: string) => {
       if (file) await atomicWrite(resolve(file), text);
       else io.out(text);

@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-15
+
+### Fixed
+
+- Reject exports to the active config file before executing commands.
+- Refuse premature final pages and conflicting Cloud cursors. Preserve large integer values in JSON and NDJSON exports.
+
 ## [0.13.1] - 2026-12-11
 
 ### Changed

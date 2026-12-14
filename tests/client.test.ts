@@ -171,3 +171,17 @@ describe('failure boundaries', () => {
     await expect(client.request('/myself')).rejects.toMatchObject({ code: 'RESPONSE_TOO_LARGE' });
   });
 });
+
+test('numeric custom fields retain integer tokens through JSON serialization', async () => {
+  const body = '{"fields":{"large":9007199254740993,"negative":-9007199254740993,"small":12,"text":"9007199254740993"}}';
+  const client = new JiraClient(config, fake(() => new Response(body, {headers:{'content-type':'application/json'}})));
+  expect(JSON.stringify(await client.issue('DEMO-1'))).toBe(body);
+});
+
+test('a final page cannot contradict a total or continuation token', async () => {
+  for (const flavor of ['cloud', 'datacenter'] as const) {
+    const page = flavor === 'cloud' ? {nextPageToken: 'another'} : {startAt: 0, total: 3};
+    const client = new JiraClient({...config, flavor}, fake(() => json({...page, issues: [{}], isLast: true})));
+    await expect(client.search('project=DEMO', {...options, all:true})).rejects.toMatchObject({code:'INVALID_PAGINATION'});
+  }
+});

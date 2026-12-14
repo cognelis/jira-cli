@@ -3,7 +3,7 @@ name: jira-cli
 description: Use jira-cli to read Jira Cloud or Data Center issues, search with JQL, retrieve comments and attachment metadata, select a site by profile, and export JSON, NDJSON or Markdown.
 license: MIT
 metadata:
-  cli-version: 0.13.1
+  cli-version: 0.13.2
 ---
 
 # Read Jira issues with jira-cli
@@ -72,6 +72,8 @@ Prefix the following commands with `jira-cli --profile staging`.
 Lists return one page by default. `--limit` sets the page size. When JSON reports `data.hasMore`, pass `data.nextCursor` unchanged to `--cursor` with the same command, site, fields and JQL. NDJSON reports paging hints on stderr. For large datasets, consume one page at a time and state which range you read. Issues can change while paging.
 
 `--out-file PATH` creates parent directories, replaces the file atomically, and leaves stdout empty on success. It also works with completion scripts and Skill Markdown. If `--all` reaches `--max-pages`, the command fails and preserves the previous file. For `PAGE_LIMIT`, narrow the time range and try again.
+
+Use a separate destination for `--out-file` and `--out`. Both reject the active config path. Contradictory final-page metadata fails with `INVALID_PAGINATION` before export. JSON and NDJSON preserve large integer tokens. Use a precision-aware parser when consuming them.
 
 ## Diagnose failures and maintain the CLI
 
