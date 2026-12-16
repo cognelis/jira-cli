@@ -318,10 +318,17 @@ test('exports reject the active configuration before profile changes', async () 
   await writeFile(path, '{"schemaVersion":1,"profiles":{}}');
   const alias = join(directory, 'alias.json');
   await symlink(path, alias);
+  const nested = join(directory, 'nested');
+  await mkdir(nested);
+  const link = join(nested, 'link');
+  await symlink(nested, link);
   for (const flag of ['--out-file', '--out']) {
-    const result = await cli(['profile', 'add', 'demo', '--base-url', 'https://example.invalid', flag, path]);
-    expect(result.code).toBe(2);
-    expect(result.stdout).toBe('');
+    for (const destination of [path, path + '.lock', path + '.credentials/report', directory, link + '/../config.json.lock']) {
+      const result = await cli(['profile', 'add', 'demo', '--base-url', 'https://example.invalid', flag, destination]);
+      expect(result.code).toBe(2);
+      expect(result.stdout).toBe('');
+      expect(await readFile(path, 'utf8')).toBe('{"schemaVersion":1,"profiles":{}}');
+    }
   }
   expect((await cli(['version', '--out-file', alias])).code).toBe(2);
   expect(await readFile(path, 'utf8')).toBe('{"schemaVersion":1,"profiles":{}}');

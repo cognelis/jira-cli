@@ -2,7 +2,7 @@ import { skillTargets } from './skill-targets';
 import { parseArgs } from 'node:util';
 import { bundledMarkdown, manageSkills } from './skills';
 import { resolve } from 'node:path';
-import { conflictsWithConfig } from './output-path';
+import { checkOutputPath } from './output-path';
 import { CliError, clean, items, object } from './errors';
 import { atomicWrite, setCredentialStore, completionLanguage, updateProfile, checkName, configPath, connection, inferFlavor, profile, readConfig, updateConfig, stringFlag, type Flags } from './config';
 import { integer } from './errors';
@@ -52,7 +52,7 @@ const booleans = ['migrate', 'json', 'token-stdin', 'no-verify', 'no-update-chec
 const strings = [...new Set(['config-file', 'timeout-seconds', 'out-file', ...globals, ...Object.values(commands).flatMap(c => c.options)])].filter(k => !booleans.includes(k));
 
 export function help(): string {
-  return `jira-cli ${manifest.version} — read-only Jira Data Center / Cloud CLI\n\n${Object.values(commands).map(c => `  jira-cli ${c.usage}`).join('\n')}\n\nGlobal options (before or after commands):\n  --profile NAME, --config-file FILE (or --config FILE), --base-url URL, --flavor datacenter|cloud\n  --auth bearer|basic|none, --username USER, --token-file FILE\n  --timeout-seconds SECONDS (30), --timeout SECONDS, --retries 0..3 (2)\n  --output auto|table|text|json|raw, --json, --raw (JSON data only)\n  --format text|json|ndjson|markdown (terminal: text; pipes/files: json), --out-file FILE (silent atomic export), --out FILE (with receipt), --dry-run (preview Skill installation or the first data request), --help (-h), --version (-V or -v)\n\nCredentials: managed macOS Keychain or private file, JIRA_TOKEN or an external mode-0600 token file.\nNo token argument, browser credential extraction or Jira write commands.\nJSON is lossless. Markdown is only supported by issue get. NDJSON is only for lists.\n--limit is the page size; --all follows pages up to --max-pages (100).\nSee README.md and docs/api-research.md for setup, endpoints and limitations.\n`;
+  return `jira-cli ${manifest.version} — read-only Jira Data Center / Cloud CLI\n\n${Object.values(commands).map(c => `  jira-cli ${c.usage}`).join('\n')}\n\nGlobal options (before or after commands):\n  --profile NAME, --config-file FILE (or --config FILE), --base-url URL, --flavor datacenter|cloud\n  --auth bearer|basic|none, --username USER, --token-file FILE\n  --timeout-seconds SECONDS (30), --timeout SECONDS, --retries 0..3 (2)\n  --output auto|table|text|json|raw, --json, --raw (JSON data only)\n  --format text|json|ndjson|markdown (terminal: text; pipes/files: json), --out-file FILE (silent atomic export), --out FILE (with receipt), both require regular files, --dry-run (preview Skill installation or the first data request), --help (-h), --version (-V or -v)\n\nCredentials: managed macOS Keychain or private file, JIRA_TOKEN or an external mode-0600 token file.\nNo token argument, browser credential extraction or Jira write commands.\nJSON is lossless. Markdown is only supported by issue get. NDJSON is only for lists.\n--limit is the page size; --all follows pages up to --max-pages (100).\nSee README.md and docs/api-research.md for setup, endpoints and limitations.\n`;
 }
 
 interface IO { isTTY?: boolean; prompt?: (label: string, hidden?: boolean) => string; out(text: string): void; err(text: string): void }
@@ -160,9 +160,7 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
     commandId = command.replaceAll(' ', '.');
     const file = stringFlag(flags, 'out-file');
     const destination = file ?? stringFlag(flags, 'out');
-    if (destination && conflictsWithConfig(destination, configPath(flags, env))) {
-      throw new CliError('INVALID_ARGUMENT', 'Output must not overwrite the Jira configuration file.');
-    }
+    if (destination) checkOutputPath(destination, configPath(flags, env));
     const emit = async (text: string) => {
       if (file) await atomicWrite(resolve(file), text);
       else io.out(text);

@@ -104,7 +104,7 @@ Cloud ADF status labels are included in readable text and Markdown. For structur
 
 Terminals default to text, pipes and files to JSON. Use `--format json` for the versioned envelope, `--format ndjson` for lists, or `--format markdown` for issue details. A successful `--out` atomically replaces its target. An API failure preserves the existing file. NDJSON writes one record per line and pagination notices to stderr after the operation succeeds.
 
-Use a separate destination for `--out-file` and `--out`. Both reject the active config path. Contradictory final-page metadata fails with `INVALID_PAGINATION` before export. JSON and NDJSON preserve large integer tokens. Use a precision-aware parser when consuming them.
+Use `--out-file` or `--out` with a regular file outside managed credential storage. Both reject the active configuration and its lock. Contradictory final-page metadata fails with `INVALID_PAGINATION` before export. JSON and NDJSON preserve large integer tokens. Use a precision-aware parser when consuming them.
 
 A list returns one page by default. `--limit` sets page size (1–100); use `--all` to follow pages or pass the complete opaque `data.nextCursor` to `--cursor` with the same query, fields and connection. The default limit for automatic traversal is 100 pages (`--max-pages` accepts 1–1000). If more pages remain at the cap, the command exits 5 (`PAGE_LIMIT`), emits no partial list and preserves any existing output file. Large queries can be consumed one page at a time. The Data Center project list is unpaged.
 
