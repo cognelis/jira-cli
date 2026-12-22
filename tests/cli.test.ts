@@ -333,3 +333,33 @@ test('exports reject the active configuration before profile changes', async () 
   expect((await cli(['version', '--out-file', alias])).code).toBe(2);
   expect(await readFile(path, 'utf8')).toBe('{"schemaVersion":1,"profiles":{}}');
 });
+
+test('Skill checks keep the status report and protect the files being inspected', async () => {
+  const root = join(directory, 'project');
+  const file = join(root, 'jira-cli', 'SKILL.md');
+  const status = ['skill', 'status', '--dir', root];
+  const install = ['skills', 'install', '--dir', root];
+  const checked = await cli([...status, '--check']);
+  expect(checked.code).toBe(1);
+  expect(checked.stderr).toBe('');
+  expect(checked.json()).toEqual((await cli(status)).json());
+  expect((await cli([...install, '--check'])).code).toBe(2);
+  expect((await cli([...install, '--out-file', file])).code).toBe(2);
+  expect(await stat(root).catch(() => null)).toBeNull();
+  expect((await cli(install)).code).toBe(0);
+  expect((await cli([...status, '--check'])).code).toBe(0);
+  const alias = join(directory, 'alias');
+  await symlink(root, alias);
+  await writeFile(file, 'local');
+  for (const args of [status, install, [...install, '--dry-run']]) {
+    for (const flag of ['--out', '--out-file']) {
+      expect((await cli([...args, flag, join(alias, 'jira-cli/SKILL.md')])).code).toBe(2);
+      expect(await readFile(file, 'utf8')).toBe('local');
+    }
+  }
+  const report = join(root, 'report.json');
+  const result = await cli([...status, '--check', '--out-file', report]);
+  expect(result.code).toBe(1);
+  expect(result.stdout).toBe('');
+  expect(JSON.parse(await readFile(report, 'utf8')).data[0].changedFiles).toEqual(['SKILL.md']);
+});

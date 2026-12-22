@@ -136,6 +136,7 @@ const labels: Record<string, [string, string]> = {
   'version': ["Show the CLI version", "显示 CLI 版本"],
   'completion': ["Generate shell completions", "生成 Shell 补全脚本"],
   '--dry-run': ["Preview without executing", "预览而不执行"],
+  "--check": ["Exit 1 unless all Skills match", "Skill 有差异时返回 1"],
   '--out-file': ["Save output to a regular file", "保存输出到普通文件"],
   '--raw': ["Print only the JSON payload", "只输出 JSON 数据"],
   '--profile': ["Select a profile", "选择 profile"],

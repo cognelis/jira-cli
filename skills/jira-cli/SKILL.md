@@ -3,12 +3,14 @@ name: jira-cli
 description: Use jira-cli to read Jira Cloud or Data Center issues, search with JQL, retrieve comments and attachment metadata, select a site by profile, and export JSON, NDJSON or Markdown.
 license: MIT
 metadata:
-  cli-version: 0.13.3
+  cli-version: 0.14.0
 ---
 
 # Read Jira issues with jira-cli
 
 Run `jira-cli skills targets` for local installation roots. Use `skills install --target agents` for the shared directory, `--target claude` for Claude Code, or `--dir ROOT` for a project or custom skills root. Do not combine `--dir` with `--target`. Preview changes with `skills install --dry-run` using the same selection. Check `skills status` before replacing local edits. The default (`all` or `both`) keeps the Codex and Claude destinations.
+
+For CI, run `jira-cli skills status --check --dir ROOT --json` with the same root used for installation. Exit 0 means every selected Skill is current. Exit 1 with a status report means at least one is missing, different or unreadable. Review the file lists before reinstalling. Save reports outside managed files, including during a dry run.
 
 ## Select a site and verify the account
 

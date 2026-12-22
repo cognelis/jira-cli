@@ -3,6 +3,7 @@ import { lstat, mkdir, open, readFile } from 'node:fs/promises';
 import { selectSkillRoots } from './skill-targets';
 import { dirname, join } from 'node:path';
 import { atomicWrite } from './config';
+import { overlapsOutput } from './output-path';
 import { CliError } from './errors';
 import manifest from '../package.json';
 
@@ -37,7 +38,7 @@ async function compare(root: string, path: string, expected: Buffer) {
   } catch (e) { return {status: (e as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unreadable'}; }
 }
 
-export async function manageSkills(install: boolean, target: string | undefined, env: NodeJS.ProcessEnv, dir?: string) {
+export async function manageSkills(install: boolean, target: string | undefined, env: NodeJS.ProcessEnv, dir?: string, output?: string) {
   const roots = selectSkillRoots(target, dir, env);
   const markdown = await bundledMarkdown();
   const plans = [];
@@ -47,6 +48,9 @@ export async function manageSkills(install: boolean, target: string | undefined,
     const installed = await compare(root, filePath, Buffer.from(markdown));
     if (install && installed.status === 'unreadable') throw new CliError('SKILL_UNREADABLE', 'Cannot safely inspect the installed Jira Skill.');
     plans.push({agent, root, path, filePath, installed});
+  }
+  if (output && overlapsOutput(output, plans.map(plan => plan.filePath))) {
+    throw new CliError('INVALID_ARGUMENT', 'Output conflicts with managed Skill files.');
   }
   const results = [];
   for (const {agent, root, path, filePath, installed} of plans) {

@@ -18,7 +18,7 @@ const pagination = ['limit', 'cursor', 'all', 'max-pages'];
 const commands: Record<string, { args: number; options: string[]; usage: string }> = {
   'skills targets': { args: 0, options: [], usage: 'skills targets  (list Skill targets and roots)' },
   'skills install': { args: 0, options: ['target', 'dir', 'dry-run'], usage: 'skills install [--target NAME | --dir ROOT] [--dry-run]  (default: all; see skills targets)' },
-  'skills status': { args: 0, options: ['target', 'dir'], usage: 'skills status [--target NAME | --dir ROOT]' },
+  'skills status': { args: 0, options: ['target', 'dir', 'check'], usage: 'skills status [--target NAME | --dir ROOT] [--check]  (exit 1 unless all current)' },
   'auth login': { args: 0, options: ['token-stdin', 'no-verify'], usage: 'auth login [--profile NAME] [--token-stdin] [--no-verify]  (verify and save a login for a saved profile)' },
   'auth check': { args: 0, options: [], usage: 'auth check  (verify the active Jira identity)' },
   'auth logout': { args: 0, options: [], usage: 'auth logout [--profile NAME]  (remove the saved credential binding)' },
@@ -48,7 +48,7 @@ const commands: Record<string, { args: number; options: string[]; usage: string 
   'config show': { args: 0, options: [], usage: 'config show' },
   'version': { args: 0, options: [], usage: 'version' },
 };
-const booleans = ['migrate', 'json', 'token-stdin', 'no-verify', 'no-update-check', 'dry-run', 'raw', 'help', 'version', 'all', 'activate', 'overwrite'];
+const booleans = ['check', 'migrate', 'json', 'token-stdin', 'no-verify', 'no-update-check', 'dry-run', 'raw', 'help', 'version', 'all', 'activate', 'overwrite'];
 const strings = [...new Set(['config-file', 'timeout-seconds', 'out-file', ...globals, ...Object.values(commands).flatMap(c => c.options)])].filter(k => !booleans.includes(k));
 
 export function help(): string {
@@ -209,7 +209,9 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
     } else if (command === 'skills targets') {
       data = skillTargets(env);
     } else if (command === 'skills install' || command === 'skills status') {
-      data = await manageSkills(command === 'skills install' && !flags['dry-run'], stringFlag(flags, 'target'), env, stringFlag(flags, 'dir'));
+      const results = await manageSkills(command === 'skills install' && !flags['dry-run'], stringFlag(flags, 'target'), env, stringFlag(flags, 'dir'), destination);
+      data = results;
+      if (flags.check && results.some(row => row.status !== 'current')) exitCode = 1;
       if (flags['dry-run']) commandId = 'skills.plan';
     } else if (command === 'auth login') {
       const config = await readConfig(configPath(flags, env));

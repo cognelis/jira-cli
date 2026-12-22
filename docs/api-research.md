@@ -61,7 +61,7 @@ Data Center / Server 8.14+ 支持 PAT，按 Bearer 发送，实际可用性取�
 
 模拟服务能验证客户端契约，不能证明某个实际部署提供相同版本、认证或定制字段。
 
-`skills targets`, `skills status`, and `skills install` resolve local directories only. `--dir ROOT` selects one custom root and conflicts with `--target`. `skills install --dry-run` returns `skills.plan` without writing a Skill. These operations never need a Jira REST endpoint.
+`skills targets`, `skills status`, and `skills install` resolve local directories only. `--dir ROOT` selects one custom root and conflicts with `--target`. `skills install --dry-run` returns `skills.plan` without writing a Skill. These operations never need a Jira REST endpoint. `skills status --check` keeps the full offline report and exits 1 for missing, different or unreadable files. Both `--out` and `--out-file` reject paths that overlap the selected managed files before installation.
 
 `skills show` reads the packaged Agent Skill locally and returns Markdown on stdout. It does not resolve a Jira connection or call a REST endpoint.
 
