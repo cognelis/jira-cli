@@ -59,3 +59,7 @@ the initial implementation are left uncommitted for review unless requested.
 API tests must use a local fixture server or injected transport. Never mutate a
 real Jira deployment as part of validation. Keep token values out of argv,
 fixtures containing real credentials, response diagnostics and logs.
+
+## Homebrew
+
+npm 发布成功后，只读的 `homebrew` 任务会核对同一标签，并在 macOS 上试装和测试配方。[Homebrew 仓库](https://github.com/cognelis/homebrew-tools/actions/workflows/sync.yml)每 10 分钟检查一次 npm 并提交验证通过的升级。若只需重试 Homebrew 更新，可在该仓库的 `main` 分支运行 **Sync CLI releases**，无需重新打标签或发布 npm 包。
