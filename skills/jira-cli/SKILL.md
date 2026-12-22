@@ -1,9 +1,9 @@
 ---
 name: jira-cli
-description: Use jira-cli to read Jira Cloud or Data Center issues, search with JQL, retrieve comments and attachment metadata, select a site by profile, and export JSON, NDJSON or Markdown.
+description: Use jira-cli to read Jira Cloud or Data Center issues, search with JQL, retrieve comments and attachment metadata, select a site by profile, and export JSON, NDJSON, CSV or Markdown.
 license: MIT
 metadata:
-  cli-version: 0.14.0
+  cli-version: 0.15.0
 ---
 
 # Read Jira issues with jira-cli
@@ -70,6 +70,8 @@ Prefix the following commands with `jira-cli --profile staging`.
 | Read an issue as a document | `issue get DEMO-101 --format markdown --out-file issue.md` | Cloud ADF status labels remain readable. Keep JSON when colors, complex nodes or original fields matter. |
 | Preserve issue data | `issue get DEMO-101 --format json --out-file issue.json` | JSON includes the result envelope. Use `--raw` for the data alone. |
 | Process issues one per line | `search 'project = DEMO ORDER BY key' --all --max-pages 30 --format ndjson --out-file issues.ndjson` | NDJSON contains one issue per line. The file is written after all pages succeed. |
+
+Export a spreadsheet with `jira-cli search 'project = DEMO ORDER BY key' --fields summary,status,assignee --all --format csv --out-file issues.csv`. CSV starts with the issue key and follows the field IDs in order. It uses display names, joins lists, flattens ADF and prefixes formula-like text with an apostrophe. Missing values are empty. A single page reports its continuation on stderr. Use JSON to preserve field structures.
 
 Lists return one page by default. `--limit` sets the page size. When JSON reports `data.hasMore`, pass `data.nextCursor` unchanged to `--cursor` with the same command, site, fields and JQL. NDJSON reports paging hints on stderr. For large datasets, consume one page at a time and state which range you read. Issues can change while paging.
 

@@ -7,6 +7,8 @@ import manifest from '../package.json';
 export interface Page { items: unknown[]; nextCursor: string | null; hasMore: boolean; total?: number }
 export interface ListOptions { limit: number; cursor?: string; all?: boolean; maxPages: number }
 type Position = number | string;
+export const searchFields = 'summary,status,assignee,priority,issuetype,project,updated';
+
 export const defaultFields = 'summary,description,status,assignee,reporter,priority,issuetype,project,created,updated,labels,components,attachment,issuelinks,subtasks,duedate,comment';
 
 export class RequestPreview extends Error {
@@ -197,7 +199,7 @@ export class JiraClient {
     throw new CliError('PAGE_LIMIT', 'Reached --max-pages before exhausting the results; no partial result was emitted.', 5, 'Narrow the JQL, increase --max-pages, or consume one page at a time with --cursor.');
   }
 
-  search(jql: string, options: ListOptions, fields = 'summary,status,assignee,priority,issuetype,project,updated'): Promise<Page> {
+  search(jql: string, options: ListOptions, fields = searchFields): Promise<Page> {
     return this.paginate(this.config.flavor === 'cloud' ? '/search/jql' : '/search', 'issues', { jql, fields: fields.split(',') }, options, true, this.config.flavor === 'cloud');
   }
   comments(ref: string, options: ListOptions): Promise<Page> {

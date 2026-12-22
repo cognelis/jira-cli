@@ -265,6 +265,8 @@ CLI 不提供快照一致性，也不会按 key 去重掩盖变化。
 JQL 和字段选择。游标与这些参数绑定；不要传 Jira 原始的 offset/token。
 Data Center 项目列表接口本身不分页，返回全部可见项目，分页大小对此接口不适用。
 
+用 `jira-cli search 'project = DEMO ORDER BY key' --fields summary,status,assignee --all --format csv --out-file issues.csv` 导出表格。首列固定为任务键，后续列按字段 ID 排列。CSV 使用显示名称，将列表和 ADF 转为文本，缺失值留空，对可能被解释为公式的文本加单引号。单页导出时，续页信息写入 stderr。需要完整字段结构时使用 JSON。
+
 `--format ndjson` 仅用于列表；stdout 每行一条记录，分页提示在 stderr 的
 `_notice.pagination`。它仍会在整个本次操作成功后输出，并非边取边流式输出。
 请为 `--out-file` 或 `--out` 指定普通文件，避开配置、配置锁和托管凭据目录。末页标记与总数或续页令牌冲突时，命令返回 `INVALID_PAGINATION` 并保留旧文件。JSON 和 NDJSON 保留大整数原值，读取时请使用支持高精度整数的解析器。

@@ -32,6 +32,40 @@ function name(value: unknown): string {
   return clean(String(v.displayName ?? v.name ?? v.key ?? '—'));
 }
 
+// CSV is a readable projection. JSON and NDJSON keep the complete field objects.
+function csvValue(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value !== 'object') return String(value);
+  if (Array.isArray(value)) return value.map(csvValue).join(', ');
+  const field = object(value);
+  if (field.type === 'doc') return adfText(field).trim();
+  for (const key of ['displayName', 'name', 'value', 'key']) {
+    if (typeof field[key] === 'string') return field[key];
+  }
+  return JSON.stringify(value);
+}
+
+function csvCell(value: unknown): string {
+  const text = clean(csvValue(value).replace(/\r\n?/g, '\n'));
+  // Quoting alone does not keep spreadsheet applications from evaluating a formula.
+  const prefix = typeof value !== 'number' && /^(?:[\t\n]|\s*[=+@-])/.test(text) ? "'" : '';
+  return '"' + prefix + text.replace(/"/g, '""') + '"';
+}
+
+export function issueCsv(rows: unknown[], fields: string[]): string {
+  const columns = ['key', ...fields.filter(name => name !== 'key')];
+  const lines = [columns.map(csvCell).join(',')];
+  for (const row of rows) {
+    const issue = object(row);
+    const values = object(issue.fields ?? {});
+    lines.push(columns.map(name => {
+      const source = name === 'key' || name === 'id' ? issue : values;
+      return csvCell(Object.hasOwn(source, name) ? source[name] : null);
+    }).join(','));
+  }
+  return lines.join('\r\n') + '\r\n';
+}
+
 export function issueMarkdown(issue: Record<string, unknown>): string {
   const f = object(issue.fields);
   const lines = [

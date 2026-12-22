@@ -6,9 +6,9 @@ import { checkOutputPath } from './output-path';
 import { CliError, clean, items, object } from './errors';
 import { atomicWrite, setCredentialStore, completionLanguage, updateProfile, checkName, configPath, connection, inferFlavor, profile, readConfig, updateConfig, stringFlag, type Flags } from './config';
 import { integer } from './errors';
-import { JiraClient, RequestPreview, type ListOptions } from './client';
+import { JiraClient, RequestPreview, searchFields, type ListOptions } from './client';
 import { commandGlobals, formats, suggestions, completionScripts } from './completion';
-import { humanOutput, issueMarkdown } from './render';
+import { humanOutput, issueCsv, issueMarkdown } from './render';
 import { parseStore, storedIn } from './credentials';
 import { confirmPlaintext, guidedInit, initProfile, readTokenStdin } from './init';
 import manifest from '../package.json';
@@ -30,7 +30,7 @@ const commands: Record<string, { args: number; options: string[]; usage: string 
   'init': { args: 0, options: ['profile'], usage: 'init [NAME]  (enter a Jira URL, verify login and save to the selected credential store)' },
   'issue get': { args: 1, options: ['fields', 'expand'], usage: 'issue get <KEY|ID|URL> [--fields summary,description] [--expand names] [--format markdown]' },
   'issue transitions': { args: 1, options: [], usage: 'issue transitions <KEY|ID|URL>  (list available transitions)' },
-  'search': { args: 1, options: [...pagination, 'fields'], usage: 'search <JQL> [--all] [--limit 50] [--cursor CURSOR] [--max-pages 100]' },
+  'search': { args: 1, options: [...pagination, 'fields'], usage: 'search <JQL> [--fields summary,status] [--format csv] [--all] [--limit 50] [--cursor CURSOR] [--max-pages 100]' },
   'comment list': { args: 1, options: pagination, usage: 'comment list <KEY|ID|URL> [--all] [--cursor CURSOR]' },
   'attachment list': { args: 1, options: [], usage: 'attachment list <KEY|ID|URL>  (metadata; no file download)' },
   'project list': { args: 0, options: pagination, usage: 'project list [--all]' },
@@ -52,7 +52,7 @@ const booleans = ['check', 'migrate', 'json', 'token-stdin', 'no-verify', 'no-up
 const strings = [...new Set(['config-file', 'timeout-seconds', 'out-file', ...globals, ...Object.values(commands).flatMap(c => c.options)])].filter(k => !booleans.includes(k));
 
 export function help(): string {
-  return `jira-cli ${manifest.version} — read-only Jira Data Center / Cloud CLI\n\n${Object.values(commands).map(c => `  jira-cli ${c.usage}`).join('\n')}\n\nGlobal options (before or after commands):\n  --profile NAME, --config-file FILE (or --config FILE), --base-url URL, --flavor datacenter|cloud\n  --auth bearer|basic|none, --username USER, --token-file FILE\n  --timeout-seconds SECONDS (30), --timeout SECONDS, --retries 0..3 (2)\n  --output auto|table|text|json|raw, --json, --raw (JSON data only)\n  --format text|json|ndjson|markdown (terminal: text; pipes/files: json), --out-file FILE (silent atomic export), --out FILE (with receipt), both require regular files, --dry-run (preview Skill installation or the first data request), --help (-h), --version (-V or -v)\n\nCredentials: managed macOS Keychain or private file, JIRA_TOKEN or an external mode-0600 token file.\nNo token argument, browser credential extraction or Jira write commands.\nJSON is lossless. Markdown is only supported by issue get. NDJSON is only for lists.\n--limit is the page size; --all follows pages up to --max-pages (100).\nSee README.md and docs/api-research.md for setup, endpoints and limitations.\n`;
+  return `jira-cli ${manifest.version} — read-only Jira Data Center / Cloud CLI\n\n${Object.values(commands).map(c => `  jira-cli ${c.usage}`).join('\n')}\n\nGlobal options (before or after commands):\n  --profile NAME, --config-file FILE (or --config FILE), --base-url URL, --flavor datacenter|cloud\n  --auth bearer|basic|none, --username USER, --token-file FILE\n  --timeout-seconds SECONDS (30), --timeout SECONDS, --retries 0..3 (2)\n  --output auto|table|text|json|raw, --json, --raw (JSON data only)\n  --format text|json|ndjson|markdown|csv (terminal: text; pipes/files: json), --out-file FILE (silent atomic export), --out FILE (with receipt), both require regular files, --dry-run (preview Skill installation or the first data request), --help (-h), --version (-V or -v)\n\nCredentials: managed macOS Keychain or private file, JIRA_TOKEN or an external mode-0600 token file.\nNo token argument, browser credential extraction or Jira write commands.\nJSON is lossless. Markdown is only supported by issue get. NDJSON is only for lists. CSV is only for search.\n--limit is the page size; --all follows pages up to --max-pages (100).\nSee README.md and docs/api-research.md for setup, endpoints and limitations.\n`;
 }
 
 interface IO { isTTY?: boolean; prompt?: (label: string, hidden?: boolean) => string; out(text: string): void; err(text: string): void }
@@ -109,6 +109,7 @@ function parse(argv: string[]) {
     if (flags.output === 'raw') flags.raw = true;
     else if (flags.output !== 'auto') flags.format = flags.output === 'table' ? 'text' : flags.output;
   }
+  if (flags.format === 'csv' && (flags.raw || flags.json)) throw new CliError('INVALID_ARGUMENT', 'Use --format csv without --json or --raw.');
   if (flags.json) flags.format = 'json';
   return { command, args, flags };
 }
@@ -188,7 +189,12 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
     const format = flags.raw ? 'json' : stringFlag(flags, 'format') ?? (io.isTTY && !flags.out && !file ? 'text' : 'json');
     humanErrors = format === 'text';
     if (!formats(command).includes(format)) throw new CliError('INVALID_ARGUMENT', `Formats for ${command}: ${formats(command).join(', ')}.`);
-    if (flags['dry-run'] && ['markdown', 'ndjson'].includes(format)) throw new CliError('INVALID_ARGUMENT', 'Request previews support JSON or text.');
+    if (flags['dry-run'] && ['markdown', 'ndjson', 'csv'].includes(format)) throw new CliError('INVALID_ARGUMENT', 'Request previews support JSON or text.');
+    const columns = format === 'csv' ? (stringFlag(flags, 'fields') ?? searchFields).split(',').map(s => s.trim()) : [];
+    if (columns.some(s => !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(s)) || new Set(columns).size !== columns.length) {
+      throw new CliError('INVALID_ARGUMENT', 'CSV needs a comma-separated list of distinct field IDs, such as summary,status,customfield_12345.');
+    }
+
     const list: ListOptions = {
       limit: integer(stringFlag(flags, 'limit') ?? '50', 'limit', 1, 100),
       maxPages: integer(stringFlag(flags, 'max-pages') ?? '100', 'max-pages', 1, 1000),
@@ -313,7 +319,7 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
           }
           if (stringFlag(flags, 'expand')?.split(',').includes('changelog')) notices.push('Expanded changelog can be truncated by Jira; this CLI does not claim complete change history.');
         } else if (command === 'issue transitions') data = { items: items(object(await client.request(`/issue/${client.issueKey(args[0])}/transitions`)).transitions), hasMore: false, nextCursor: null };
-        else if (command === 'search') data = await client.search(args[0], list, stringFlag(flags, 'fields'));
+        else if (command === 'search') data = await client.search(args[0], list, format === 'csv' ? columns.join(',') : stringFlag(flags, 'fields'));
         else if (command === 'comment list') data = await client.comments(args[0], list);
         else if (command === 'project list') data = await client.projects(list);
         else if (command === 'project get') {
@@ -330,9 +336,10 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
     if (format === 'text' && flags['dry-run'] && command !== 'skills install') text = JSON.stringify(data, null, 2) + '\n';
     else if (format === 'text') text = humanOutput(command, data, io.isTTY && !flags.out && !file ? env : undefined);
     else if (format === 'markdown') text = issueMarkdown(object(data));
-    else if (format === 'ndjson') {
+    else if (format === 'ndjson' || format === 'csv') {
       const page = object(data);
-      text = items(command === 'profile list' ? page.profiles : page.items).map(row => JSON.stringify(row) + '\n').join('');
+      const rows = items(command === 'profile list' ? page.profiles : page.items);
+      text = format === 'csv' ? issueCsv(rows, columns) : rows.map(row => JSON.stringify(row) + '\n').join('');
       if (page.hasMore) io.err(JSON.stringify({ _notice: { pagination: { hasMore: true, nextCursor: page.nextCursor } } }) + '\n');
     } else text = JSON.stringify(flags.raw ? data : { schemaVersion: '1', command: commandId, data, meta: notices.length ? { warnings: notices } : {} }, null, 2) + '\n';
     for (const notice of notices) if (format !== 'json' || flags.raw) io.err((format === 'text' ? notice : JSON.stringify({ _notice: { message: notice } })) + '\n');

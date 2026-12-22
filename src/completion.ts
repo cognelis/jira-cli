@@ -183,7 +183,7 @@ const labels: Record<string, [string, string]> = {
   'output text': ["Text", "文本"],
 };
 export function formats(command: string): string[] {
-  return ['json', 'text', ...(command === 'issue get' ? ['markdown'] : []), ...(lists.includes(command) ? ['ndjson'] : [])];
+  return ['json', 'text', ...(command === 'search' ? ['csv'] : []), ...(command === 'issue get' ? ['markdown'] : []), ...(lists.includes(command) ? ['ndjson'] : [])];
 }
 
 export function commandGlobals(command: string, globals: string[]): string[] {

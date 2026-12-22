@@ -363,3 +363,36 @@ test('Skill checks keep the status report and protect the files being inspected'
   expect(result.stdout).toBe('');
   expect(JSON.parse(await readFile(report, 'utf8')).data[0].changedFiles).toEqual(['SKILL.md']);
 });
+
+test.each(['cloud', 'datacenter'])('CSV export for %s follows pages and quotes spreadsheet cells', async flavor => {
+  const args = ['--base-url', 'https://jira.example.com', '--auth', 'none', '--flavor', flavor, 'search', 'project=DEMO',
+    '--format', 'csv', '--fields', 'summary,status,assignee,labels,customfield_1', '--all', '--limit', '1'];
+  const first = { key: 'DEMO-1', fields: { summary: '修复 "A",\nB', status: {name:'Done'}, assignee: {displayName:'Tom'},
+    labels: ['a','b'], customfield_1: ' =1+1' } };
+  const last = { key: 'DEMO-2', fields: { summary: '@test', assignee:null } };
+  const page = (i: number) => Response.json({issues:[i ? last : first], ...(flavor === 'cloud'
+    ? (i ? {isLast:true} : {nextPageToken:'next'}) : {startAt:i, total:2, maxResults:1})});
+  const mock = spyOn(globalThis, 'fetch').mockResolvedValueOnce(page(0)).mockResolvedValueOnce(page(1));
+  try {
+    const result = await cli(args);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('"key","summary","status","assignee","labels","customfield_1"\r\n' +
+      '"DEMO-1","修复 ""A"",\nB","Done","Tom","a, b","\' =1+1"\r\n"DEMO-2","\'@test","","","",""\r\n');
+    expect(result.stderr).toBe('');
+    mock.mockResolvedValueOnce(page(0));
+    const one = await cli(args.filter(arg => arg !== '--all'));
+    expect(JSON.parse(one.stderr)._notice.pagination.hasMore).toBe(true);
+    expect(one.stdout).not.toContain('nextCursor');
+    const target = join(directory, 'search.csv');
+    await writeFile(target, 'existing');
+    mock.mockResolvedValueOnce(page(0));
+    expect((await cli([...args, '--out-file', target, '--max-pages', '1'])).code).toBe(5);
+    expect(await readFile(target,'utf8')).toBe('existing');
+  } finally { mock.mockRestore(); }
+});
+
+test('CSV rejects ambiguous fields, previews and incompatible output modes', async () => {
+  for (const extra of [['--fields','*all'], ['--fields','a,a'], ['--fields','a,,b'], ['--raw'], ['--json'], ['--dry-run']]) {
+    expect((await cli(['search','project=DEMO','--format','csv', ...extra])).code).toBe(2);
+  }
+});

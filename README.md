@@ -102,6 +102,8 @@ Issue commands also accept an issue ID or a same-site browse URL. JSON preserves
 
 Cloud ADF status labels are included in readable text and Markdown. For structured attributes such as color, read JSON.
 
+Export a spreadsheet with `jira-cli search 'project = DEMO ORDER BY key' --fields summary,status,assignee --all --format csv --out-file issues.csv`. CSV starts with the issue key and follows the field IDs in order. It uses display names, joins lists, flattens ADF and prefixes formula-like text with an apostrophe. Missing values are empty. A single page reports its continuation on stderr. Use JSON to preserve field structures.
+
 Terminals default to text, pipes and files to JSON. Use `--format json` for the versioned envelope, `--format ndjson` for lists, or `--format markdown` for issue details. A successful `--out` atomically replaces its target. An API failure preserves the existing file. NDJSON writes one record per line and pagination notices to stderr after the operation succeeds.
 
 Use `--out-file` or `--out` with a regular file outside managed credential storage. Both reject the active configuration and its lock. Contradictory final-page metadata fails with `INVALID_PAGINATION` before export. JSON and NDJSON preserve large integer tokens. Use a precision-aware parser when consuming them.

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-22
+
+### Added
+
+- Export JQL search results as spreadsheet-friendly CSV with `--format csv`. Choose the columns with `--fields` and use `--all` for Cloud or Data Center pagination. File exports keep the old file if a page fails.
+
 ## [0.14.0] - 2026-12-22
 
 ### Added

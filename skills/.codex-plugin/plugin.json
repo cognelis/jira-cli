@@ -1,6 +1,6 @@
 {
   "name": "jira-cli",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "license": "MIT",
   "description": "Bundled Jira CLI workflows for profiles, credentials, queries, and troubleshooting.",
   "skills": "./",
