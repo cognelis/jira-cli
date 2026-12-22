@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-22
+
+### Fixed
+
+- Keep both the parent and child of cascading select fields when exporting search results to CSV.
+
+### Documentation
+
+- Document `brew install cognelis/tools/cognelis-jira-cli` in both the English and Simplified Chinese READMEs.
+
 ## [0.15.0] - 2026-12-22
 
 ### Added

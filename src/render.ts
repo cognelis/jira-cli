@@ -39,6 +39,11 @@ function csvValue(value: unknown): string {
   if (Array.isArray(value)) return value.map(csvValue).join(', ');
   const field = object(value);
   if (field.type === 'doc') return adfText(field).trim();
+  const child = field.child;
+  if (typeof field.value === 'string' && child && typeof child === 'object' &&
+      'value' in child && typeof child.value === 'string' && child.value) {
+    return `${field.value} / ${child.value}`;
+  }
   for (const key of ['displayName', 'name', 'value', 'key']) {
     if (typeof field[key] === 'string') return field[key];
   }

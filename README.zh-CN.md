@@ -9,7 +9,14 @@ Node.js 22+ 运行，零运行时依赖。优先满足“读取 Jira 需求/缺�
 
 ## 快速开始
 
-使用 Node.js 22 或更高版本。
+在 macOS 或 Linux 上可通过 [Homebrew](https://github.com/cognelis/homebrew-tools) 安装，包含 Bash、Zsh 和 Fish 补全。配方名为 `cognelis-jira-cli`，安装后运行 `jira-cli`，可与 Homebrew 核心仓库中提供 `jira` 命令的工具共存。
+
+```sh
+brew install cognelis/tools/cognelis-jira-cli
+jira-cli --version
+```
+
+也可以通过 npm 安装，需要 Node.js 22 或更高版本。
 
 ```sh
 npm install -g @cognelis/jira-cli

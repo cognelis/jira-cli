@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { run } from '../src/cli';
 import { atomicWrite, baseUrl, connection, readConfig } from '../src/config';
-import { adfText, issueMarkdown } from '../src/render';
+import { adfText, issueCsv, issueMarkdown } from '../src/render';
 
 let directory: string;
 let env: NodeJS.ProcessEnv;
@@ -389,6 +389,16 @@ test.each(['cloud', 'datacenter'])('CSV export for %s follows pages and quotes s
     expect((await cli([...args, '--out-file', target, '--max-pages', '1'])).code).toBe(5);
     expect(await readFile(target,'utf8')).toBe('existing');
   } finally { mock.mockRestore(); }
+});
+
+test('CSV keeps cascading options in a single escaped spreadsheet cell', () => {
+  const rows = [
+    { key: 'DEMO-1', fields: { region: { value: '=Asia', child: { value: '杭州, "HQ"' } } } },
+    { key: 'DEMO-2', fields: { region: { value: 'Europe', child: null } } },
+  ];
+  expect(issueCsv(rows, ['region'])).toBe(
+    '"key","region"\r\n"DEMO-1","\'=Asia / 杭州, ""HQ"""\r\n"DEMO-2","Europe"\r\n',
+  );
 });
 
 test('CSV rejects ambiguous fields, previews and incompatible output modes', async () => {

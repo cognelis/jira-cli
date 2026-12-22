@@ -6,7 +6,14 @@ Read Jira issues, comments, projects, and JQL results from a terminal or CI. The
 
 ## Quick start
 
-Install with Node.js 22 or newer.
+On macOS and Linux, install with [Homebrew](https://github.com/cognelis/homebrew-tools) to include Bash, Zsh and Fish completions. The formula is named `cognelis-jira-cli` and installs `jira-cli`. It can coexist with the Homebrew core formula that provides `jira`.
+
+```sh
+brew install cognelis/tools/cognelis-jira-cli
+jira-cli --version
+```
+
+Alternatively, install with npm using Node.js 22 or later.
 
 ```sh
 npm install -g @cognelis/jira-cli
