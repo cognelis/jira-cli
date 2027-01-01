@@ -144,6 +144,8 @@ jira-cli config set credential-store keychain --migrate
 jira-cli --profile work auth status
 ```
 
+在 macOS 上，运行 `jira-cli config set credential-store security --migrate` 可为新旧登录显式选择 `/usr/bin/security`。Jira 的 `keychain` 已使用这个系统工具。两者互切时保留原条目，回执为 `migrated: 0`。托管文件中的令牌会复制并验证。若要降级到不支持此选项的版本，请先运行 `jira-cli config set credential-store keychain --migrate`。
+
 交互输入和 `--token-stdin` 均支持最长 64 KiB 的令牌，末尾换行不计入长度。当密钥长度超过 macOS `security` 命令的缓冲区时，CLI 会通过 `/usr/bin/osascript` 调用 Security.framework 写入同一钥匙串。macOS 可能提示授权访问。
 
 切换默认存储只影响后续登录，已有托管凭据仍从原来后端读取。`--migrate` 会逐项回读验证，新副本全部可用后才切换引用、清理旧凭据。回执有 `credentialStore` 及实际迁移数量 `migrated`。若清理旧副本时后端不可用，恢复访问后重新运行同一条配置命令即可重试。`JIRA_TOKEN`、`JIRA_TOKEN_FILE` 与用户指定的外部 token 文件继续由用户管理。

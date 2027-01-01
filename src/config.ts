@@ -4,11 +4,11 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { CliError, integer, object } from './errors';
-import { newBinding, parseStore, readManaged, removeManaged, storedIn, writeManaged, type Binding, type CredentialStore } from './credentials';
+import { newBinding, parseStore, readManaged, removeManaged, storedIn, withoutCredentials, writeManaged, type Binding, type CredentialStore } from './credentials';
 
 export type Flavor = 'datacenter' | 'cloud';
 export type Auth = 'bearer' | 'basic' | 'none';
-export interface Profile { baseUrl: string; flavor: Flavor; auth: Auth; username?: string; tokenFile?: string; keychainId?: string; managedFileId?: string; siteUrl?: string; description?: string }
+export interface Profile { baseUrl: string; flavor: Flavor; auth: Auth; username?: string; tokenFile?: string; keychainId?: string; credentialStore?: 'security'; managedFileId?: string; siteUrl?: string; description?: string }
 export function completionLanguage(value: unknown): 'en' | 'zh' {
   if (value === 'en' || value === 'zh') return value;
   throw new CliError('INVALID_ARGUMENT', 'Expected language en or zh.');
@@ -48,7 +48,7 @@ export function inferFlavor(value: string): Flavor {
 
 export function profile(value: unknown): Profile {
   const p = object(value);
-  const allowed = ['baseUrl', 'flavor', 'auth', 'username', 'tokenFile', 'siteUrl', 'keychainId', 'managedFileId', 'description'];
+  const allowed = ['baseUrl', 'flavor', 'auth', 'username', 'tokenFile', 'siteUrl', 'keychainId', 'credentialStore', 'managedFileId', 'description'];
   if (Object.keys(p).some(k => !allowed.includes(k))) throw new CliError('INVALID_CONFIG', 'Unknown profile field; credentials must not be stored in config.');
   if (typeof p.baseUrl !== 'string' || !['datacenter', 'cloud'].includes(String(p.flavor)) || !['bearer', 'basic', 'none'].includes(String(p.auth))) {
     throw new CliError('INVALID_CONFIG', 'Profile requires baseUrl, flavor (datacenter/cloud) and auth (bearer/basic/none).');
@@ -62,6 +62,8 @@ export function profile(value: unknown): Profile {
   if (p.flavor === 'cloud' && p.auth === 'bearer') throw new CliError('INVALID_CONFIG', 'Cloud uses email + API token with auth=basic; OAuth is not implemented.');
   if (p.tokenFile && !String(p.tokenFile).startsWith('/')) throw new CliError('INVALID_CONFIG', 'tokenFile must be an absolute path.');
   const id = p.keychainId ?? p.managedFileId;
+  if (p.credentialStore !== undefined && (!p.keychainId || parseStore(p.credentialStore) !== 'security'))
+    throw new CliError('INVALID_CONFIG', 'Invalid Keychain access method.');
   if (id !== undefined && (typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)
     || (p.keychainId !== undefined && p.managedFileId !== undefined) || p.auth === 'none' || (p.auth === 'basic' && !p.username) || p.tokenFile))
     throw new CliError('INVALID_CONFIG', 'Invalid managed credential binding.');
@@ -79,12 +81,10 @@ export function updateProfile(saved: Profile, flags: Flags): Profile {
   }
   if (!Object.keys(changes).length) throw new CliError('INVALID_ARGUMENT', 'Provide a profile setting to update.');
   const next = { ...saved, ...changes, baseUrl: baseUrl(changes.baseUrl ?? saved.baseUrl) };
-  if (next.baseUrl !== saved.baseUrl || next.auth !== saved.auth || next.username !== saved.username || changes.tokenFile) {
-    delete next.keychainId;
-    delete next.managedFileId;
-    if (!changes.tokenFile) delete next.tokenFile;
-  }
   if (!next.description) delete next.description;
+  if (next.baseUrl !== saved.baseUrl || next.auth !== saved.auth || next.username !== saved.username || changes.tokenFile) {
+    return profile({...withoutCredentials(next), ...(changes.tokenFile ? {tokenFile: changes.tokenFile} : {})});
+  }
   return profile(next);
 }
 
@@ -206,6 +206,12 @@ export async function setCredentialStore(path: string, store: CredentialStore, m
       for (const [name, saved] of Object.entries(config.profiles)) {
         const backend = storedIn(saved);
         if (!backend || backend === store) continue;
+        // Both methods use /usr/bin/security with the same account and Keychain item.
+        if (saved.keychainId && store !== 'file') {
+          if (store === 'security') saved.credentialStore = store;
+          else delete saved.credentialStore;
+          continue;
+        }
         const token = await readManaged(path, {name, profile: saved});
         config.profiles[name] = await stage(name, saved, store, token);
         migrated++;
@@ -256,8 +262,11 @@ export async function connection(flags: Flags, env: NodeJS.ProcessEnv, authentic
     ...((stringFlag(flags, 'token-file') ?? env.JIRA_TOKEN_FILE ?? saved?.tokenFile) ? { tokenFile: resolve(stringFlag(flags, 'token-file') ?? env.JIRA_TOKEN_FILE ?? saved!.tokenFile!) } : {}),
   });
   if (saved && storedIn(saved) && !p.tokenFile && p.auth !== 'none') {
-    if (p.auth === saved.auth && p.username === saved.username) { p.keychainId = saved.keychainId; p.managedFileId = saved.managedFileId; }
-    else if (!env.JIRA_TOKEN) throw new CliError('PROFILE_MISMATCH', 'Managed credential belongs to a different login identity.');
+    if (p.auth === saved.auth && p.username === saved.username) {
+      p.keychainId = saved.keychainId;
+      p.credentialStore = saved.credentialStore;
+      p.managedFileId = saved.managedFileId;
+    } else if (!env.JIRA_TOKEN) throw new CliError('PROFILE_MISMATCH', 'Managed credential belongs to a different login identity.');
   }
   let token: string | undefined;
   if (authenticate && p.auth !== 'none') {

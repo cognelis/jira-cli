@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2027-01-01
+
+### Added
+
+- On macOS, select `/usr/bin/security` explicitly with `jira-cli config set credential-store security --migrate`. Switching between `keychain` and `security` keeps existing items in place. Before downgrading, run `jira-cli config set credential-store keychain --migrate` with the new version.
+
 ## [0.15.2] - 2027-01-01
 
 ### Fixed

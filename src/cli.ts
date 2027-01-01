@@ -9,7 +9,7 @@ import { integer } from './errors';
 import { JiraClient, RequestPreview, searchFields, type ListOptions } from './client';
 import { commandGlobals, formats, suggestions, completionScripts } from './completion';
 import { humanOutput, issueCsv, issueMarkdown } from './render';
-import { parseStore, storedIn } from './credentials';
+import { parseStore, storedIn, withoutCredentials } from './credentials';
 import { confirmPlaintext, guidedInit, initProfile, readTokenStdin } from './init';
 import manifest from '../package.json';
 
@@ -43,7 +43,7 @@ const commands: Record<string, { args: number; options: string[]; usage: string 
   'profile show': { args: 1, options: ['profile'], usage: 'profile show [NAME]  (show one saved profile)' },
   'profile add': { args: 1, options: ['description', 'base-url', 'site-url', 'flavor', 'auth', 'username', 'token-file', 'activate'], usage: 'profile add <NAME> --base-url URL [--description TEXT] [--activate]' },
   'profile use': { args: 1, options: [], usage: 'profile use <NAME>  (set the default profile)' },
-  'config set': { args: 1, options: ['migrate', 'description', 'site-url', 'activate', 'overwrite'], usage: 'config set credential-store keychain|file [--migrate]  OR  config set language en|zh  OR  config set default-profile NAME  OR  config set <NAME> --base-url URL --flavor datacenter|cloud [--auth bearer|basic|none] [--username USER] [--token-file PATH] [--site-url URL] [--activate] [--overwrite]' },
+  'config set': { args: 1, options: ['migrate', 'description', 'site-url', 'activate', 'overwrite'], usage: 'config set credential-store keychain|security|file [--migrate]  OR  config set language en|zh  OR  config set default-profile NAME  OR  config set <NAME> --base-url URL --flavor datacenter|cloud [--auth bearer|basic|none] [--username USER] [--token-file PATH] [--site-url URL] [--activate] [--overwrite]' },
   'config use': { args: 1, options: [], usage: 'config use <NAME>' },
   'config show': { args: 0, options: [], usage: 'config show' },
   'version': { args: 0, options: [], usage: 'version' },
@@ -288,10 +288,7 @@ export async function run(argv: string[], env = process.env, io: IO = defaultIO)
               delete config.profiles[name];
               if (config.current === name) delete config.current;
             } else if (command === 'auth logout') {
-              config.profiles[name] = { ...saved };
-              delete config.profiles[name].tokenFile;
-              delete config.profiles[name].keychainId;
-              delete config.profiles[name].managedFileId;
+              config.profiles[name] = withoutCredentials(saved);
             } else if (command === 'profile update') {
               const next = updateProfile(saved, flags);
               config.profiles[name] = next;

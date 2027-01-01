@@ -71,6 +71,8 @@ jira-cli config set credential-store keychain --migrate
 jira-cli --profile work auth status
 ```
 
+On macOS, `jira-cli config set credential-store security --migrate` selects `/usr/bin/security` for new and existing logins. Jira's `keychain` option already uses the same tool. Switching between them keeps the original items and reports `migrated: 0`. Tokens in managed files are copied and verified. Before downgrading to a version without this option, switch back with `jira-cli config set credential-store keychain --migrate`.
+
 The hidden prompt and `--token-stdin` accept tokens up to 64 KiB, excluding the final line ending. For secrets that exceed the macOS `security` command buffer, the CLI uses `/usr/bin/osascript` to write directly to the same Keychain through Security.framework. macOS may ask you to approve access.
 
 Changing the default applies to future logins. Existing managed tokens keep using their saved backend until you request `--migrate`. Migration verifies each new copy before switching profiles, then removes retired copies. It preserves the current profile. An interrupted cleanup can be retried by repeating the configuration command after restoring store access. The receipt includes `credentialStore` and the count `migrated`. JIRA_TOKEN, JIRA_TOKEN_FILE and user-supplied token files stay externally managed. `auth status` only inspects the effective source. Use `auth check` to verify identity with Jira.

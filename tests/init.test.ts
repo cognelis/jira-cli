@@ -201,6 +201,55 @@ test('stdin login validates one secret, and explicit verification opt-out never 
   expect([...entries.values()]).toEqual([long]);
 });
 
+test('security is macOS-only and reuses existing Keychain items without requesting access', async () => {
+  const command = async (...args: string[]) => {
+    let out = '';
+    expect(await run(args, env, {out: s => { out += s; }, err() {}})).toBe(0);
+    return JSON.parse(out).data;
+  };
+  const set = ['config', 'set', 'credential-store'];
+  if (process.platform !== 'darwin') {
+    expect(await run([...set, 'security'], env, {out() {}, err() {}})).toBe(2);
+    expect(await readdir(dir)).toEqual([]);
+    return;
+  }
+  await initProfile({'no-verify': true}, env, target, ask);
+  const id = (await readConfig(path)).profiles.work.keychainId;
+  await command(...set, 'security');
+  expect((await command('auth', 'status')).credentialSource).toBe('keychain');
+  for (const store of ['security', 'security', 'keychain', 'security']) {
+    expect(await command(...set, store, '--migrate')).toMatchObject({credentialStore: store, migrated: 0});
+    const show = await command('config', 'show');
+    expect(show.profiles[0]).toMatchObject({credentialStore: store, credentialSource: store});
+    expect(show.profiles[0]).not.toHaveProperty('keychainId');
+    expect((await command('auth', 'status')).credentialSource).toBe(store);
+    expect((await readConfig(path)).profiles.work.keychainId).toBe(id);
+  }
+  expect(keychain.read).toHaveBeenCalledTimes(1);
+  expect(keychain.write).toHaveBeenCalledTimes(1);
+  expect(keychain.remove).not.toHaveBeenCalled();
+  expect((await setCredentialStore(path, 'file', true, () => {})).migrated).toBe(1);
+  expect(entries.size).toBe(0);
+  expect((await command(...set, 'security', '--migrate')).migrated).toBe(1);
+  expect((await connection({}, env)).token).toBe(ask().token);
+  await initProfile({'no-verify': true}, env, target, ask);
+  expect((await command('profile', 'show')).credentialStore).toBe('security');
+  expect(entries.size).toBe(1);
+  await command('profile', 'update', 'work', '--username', 'other-account');
+  expect((await command('profile', 'show')).credentialStore).toBeNull();
+  expect(entries.size).toBe(0);
+  await initProfile({'no-verify': true}, env, target, ask);
+  await command('auth', 'logout');
+  expect((await command('auth', 'status')).credentialSource).toBe('none');
+  expect(entries.size).toBe(0);
+});
+
+test('a security binding requires a Keychain identifier', async () => {
+  const work = {baseUrl: site, flavor: 'datacenter', auth: 'bearer', credentialStore: 'security'};
+  await writeFile(path, JSON.stringify({schemaVersion: 1, profiles: {work}}));
+  await expect(readConfig(path)).rejects.toMatchObject({code: 'INVALID_CONFIG'});
+});
+
 test('switching stores pins existing managed credentials and migrates only managed profiles', async () => {
   const confirm = mock(() => {});
   const config = {schemaVersion: 1, current: 'external', profiles: {

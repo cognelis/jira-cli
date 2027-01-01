@@ -17,6 +17,13 @@ async function cli(args: string[], overrides: NodeJS.ProcessEnv = {}) {
 }
 
 describe('CLI and configuration', () => {
+  test('security completion follows the platform and the configured language', async () => {
+    const menu = ['__complete', '--menu', 'config', 'set', 'credential-store', 'sec'];
+    const mac = process.platform === 'darwin';
+    expect((await cli(menu)).stdout.trim()).toBe(mac ? 'security\tmacOS keychain via security\tvalue' : '');
+    await cli(['config', 'set', 'language', 'zh']);
+    expect((await cli(menu)).stdout.trim()).toBe(mac ? 'security\t通过 security 访问 macOS 钥匙串\tvalue' : '');
+  });
   test('help and version work offline even with broken configuration', async () => {
     await writeFile(env.JIRA_CONFIG!, 'not JSON');
     expect((await cli(['--help'])).stdout).toContain('comment list');

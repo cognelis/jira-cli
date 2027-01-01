@@ -6,22 +6,29 @@ import { accountFor, keychain } from './keychain';
 import { CliError } from './errors';
 import type { Profile } from './config';
 
-export type CredentialStore = 'keychain' | 'file';
+export type CredentialStore = 'keychain' | 'security' | 'file';
 export type Binding = {name: string; profile: Profile};
 
 export function parseStore(value: unknown): CredentialStore {
-  if (value !== 'file' && value !== 'keychain') throw new CliError('INVALID_ARGUMENT', 'Expected credential-store keychain or file.');
+  if (value !== 'file' && value !== 'keychain' && value !== 'security') throw new CliError('INVALID_ARGUMENT', 'Expected credential-store keychain, security or file.');
+  if (value === 'security' && process.platform !== 'darwin') throw new CliError('INVALID_ARGUMENT', 'The security credential store requires macOS.');
   return value;
 }
 
 export function storedIn(profile: Profile | undefined): CredentialStore | undefined {
-  if (profile?.keychainId) return 'keychain';
+  if (profile?.keychainId) return profile.credentialStore ?? 'keychain';
   if (profile?.managedFileId) return 'file';
 }
 
+export function withoutCredentials(profile: Profile) {
+  const {keychainId, managedFileId, tokenFile, credentialStore, ...settings} = profile;
+  return settings;
+}
+
 export function newBinding(profile: Profile, store: CredentialStore): Profile {
-  const {keychainId, managedFileId, tokenFile, ...settings} = profile;
-  return {...settings, [store === 'keychain' ? 'keychainId' : 'managedFileId']: randomUUID()};
+  const settings = withoutCredentials(profile);
+  if (store === 'file') return {...settings, managedFileId: randomUUID()};
+  return {...settings, keychainId: randomUUID(), ...(store === 'security' ? {credentialStore: store} : {})};
 }
 
 async function privateDirectory(path: string, create = false) {

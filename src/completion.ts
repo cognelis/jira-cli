@@ -175,6 +175,7 @@ const labels: Record<string, [string, string]> = {
   'language en': ["English", "英文"],
   'language zh': ["Chinese", "中文"],
   'credential-store keychain': ["System keychain", "系统钥匙串"],
+  'credential-store security': ["macOS keychain via security", "通过 security 访问 macOS 钥匙串"],
   'credential-store file': ["Private local file", "本地私有文件"],
   'output auto': ["Choose automatically", "自动选择"],
   'output json': ["JSON envelope", "JSON 封装"],
@@ -227,7 +228,7 @@ export async function suggestions(words: string[], env: NodeJS.ProcessEnv, comma
     if (equal) choices = choices.map(value => equal[1] + value);
   } else if (command === 'config set' && !partial.startsWith('-') && positional.length === 2) choices = ['language', 'default-profile', 'credential-store'];
   else if (command === 'config set' && !partial.startsWith('-') && positional[2] === 'language' && positional.length === 3) choices = ['en', 'zh'];
-  else if (command === 'config set' && !partial.startsWith('-') && positional[2] === 'credential-store' && positional.length === 3) choices = ['keychain', 'file'];
+  else if (command === 'config set' && !partial.startsWith('-') && positional[2] === 'credential-store' && positional.length === 3) choices = ['keychain', ...(process.platform === 'darwin' ? ['security'] : []), 'file'];
   else if (partial.startsWith('-') || (!partial && argsComplete)) {
     const options = commandGlobals(command, globals);
     const local = definition?.options ?? [];
