@@ -3,7 +3,7 @@ name: jira-cli
 description: Use jira-cli to read Jira Cloud or Data Center issues, search with JQL, retrieve comments and attachment metadata, select a site by profile, and export JSON, NDJSON, CSV or Markdown.
 license: MIT
 metadata:
-  cli-version: 0.15.1
+  cli-version: 0.15.2
 ---
 
 # Read Jira issues with jira-cli
@@ -37,6 +37,8 @@ jira-cli --profile staging auth status
 ```
 
 Check `data.credentialStore`, the current profile and each profile's store before migrating. Compare `auth status` on the same profile before and after the move. Environment variables can override managed credentials. Use `auth check` to verify remote access.
+
+The hidden prompt and `--token-stdin` accept tokens up to 64 KiB, excluding the final line ending. For secrets that exceed the macOS `security` command buffer, the CLI uses `/usr/bin/osascript` to write directly to the same Keychain through Security.framework. macOS may ask you to approve access.
 
 Changing the default store affects future writes. Add `--migrate` to move existing managed tokens. The `migrated` field counts tokens actually moved. External token files and environment credentials stay under their original management. Selecting `file` stores plaintext in owner-only files. Have the user confirm this in their terminal. If the destination write or verification fails, restore access to the keychain or private directory and retry. If cleanup of the previous copy fails, repeat the same migration to finish cleanup.
 

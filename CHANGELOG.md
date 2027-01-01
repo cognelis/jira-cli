@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.15.2] - 2027-01-01
+
+### Fixed
+
+- Accept Jira tokens up to 64 KiB at the hidden prompt and on stdin. Long tokens can be saved in macOS Keychain or in the private file store. A trailing LF or CRLF on stdin is excluded from the limit.
+
 ## [0.15.1] - 2026-12-22
 
 ### Fixed

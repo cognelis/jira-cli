@@ -7,13 +7,29 @@ import { manageSkills } from './skills';
 
 function prompt(label: string, hidden = false): string {
   if (!process.stdin.isTTY || !process.stderr.isTTY) throw new CliError('TTY_REQUIRED', 'Run jira-cli init in an interactive terminal.');
-  // Bash read -s handles terminal echo and cancellation. Only its private stdout pipe carries the answers.
-  const script = `IFS= read ${hidden ? '-rs' : '-r'} -p "$1" answer || exit 1; printf '%s' "$answer"`;
+  // read -n bypasses the terminal line limit. Drain a rejected paste before returning to the shell.
+  const script = hidden ? `
+    IFS= read -rs -n 65537 -p "$1" answer || exit 1
+    if (( \${#answer} == 65537 )); then
+      while IFS= read -rs -n 65537 rest && (( \${#rest} == 65537 )); do :; done
+      exit 2
+    fi
+    printf '%s' "$answer"` : `IFS= read -r -p "$1" answer || exit 1; printf '%s' "$answer"`;
   const result = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', script, 'jira-cli', label],
     { env: {}, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] });
   if (hidden) process.stderr.write('\n');
+  if (hidden && result.status === 2) throw new CliError('INVALID_CREDENTIAL', 'Token exceeds 64 KiB.', 3);
   if (result.status !== 0) throw new CliError('INIT_CANCELLED', 'Jira setup was cancelled.');
-  return result.stdout;
+  if (!hidden) return result.stdout;
+  // Noncanonical input leaves line editing to the caller.
+  const chars: string[] = [];
+  for (const char of result.stdout) {
+    if (char === '\b' || char === '\x7f') chars.pop();
+    else if (char === '\x15') chars.length = 0;
+    else if (char === '\x04') throw new CliError('INIT_CANCELLED', 'Jira setup was cancelled.');
+    else chars.push(char);
+  }
+  return chars.join('');
 }
 
 export function confirmPlaintext() {
@@ -43,6 +59,7 @@ export async function initProfile(flags: Flags, env: NodeJS.ProcessEnv,
   const auth = saved?.auth === 'bearer' ? 'bearer' : 'basic';
   const { username, token } = askLogin(auth);
   if ((auth === 'basic' && !username) || !token?.trim() || /[\r\n\0]/.test(token)) throw new CliError('AUTH_REQUIRED', 'Enter a Jira username and API token.', 3);
+  if (Buffer.byteLength(token) > 65536) throw new CliError('INVALID_CREDENTIAL', 'Token exceeds 64 KiB.', 3);
   const language = existingOnly ? undefined : completionLanguage(askLanguage(config.language ?? 'en').trim() || config.language || 'en');
   const next = profile({ baseUrl: site, flavor: saved?.flavor ?? inferFlavor(site), ...(saved?.siteUrl ? {siteUrl: saved.siteUrl} : {}),
     ...(saved?.description ? {description: saved.description} : {}), auth, ...(username ? { username } : {}) });
@@ -107,12 +124,16 @@ export async function guidedInit(flags: Flags, env: NodeJS.ProcessEnv, ask = pro
 
 export async function readTokenStdin(input: AsyncIterable<Buffer | string> = process.stdin) {
   if (input === process.stdin && process.stdin.isTTY) throw new CliError('INVALID_ARGUMENT', 'Pipe one Jira token into --token-stdin.');
-  let token = '';
+  const chunks: Buffer[] = [];
+  let size = 0;
   for await (const chunk of input) {
-    token += chunk.toString();
-    if (Buffer.byteLength(token) > 4096) throw new CliError('INVALID_CREDENTIAL', 'Token exceeds the Keychain input limit.', 3);
+    const bytes = Buffer.from(chunk);
+    size += bytes.length;
+    if (size > 65538) throw new CliError('INVALID_CREDENTIAL', 'Token exceeds 64 KiB.', 3);
+    chunks.push(bytes);
   }
-  token = token.replace(/\r?\n$/, '');
+  const token = Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '');
+  if (Buffer.byteLength(token) > 65536) throw new CliError('INVALID_CREDENTIAL', 'Token exceeds 64 KiB.', 3);
   if (!token.trim() || /[\r\n\0]/.test(token)) throw new CliError('INVALID_CREDENTIAL', 'Supply one nonempty token on stdin.', 3);
   return token;
 }

@@ -184,15 +184,21 @@ test('stdin login validates one secret, and explicit verification opt-out never 
   const { readTokenStdin } = await import('../src/init');
   async function* input(value: string) { yield value; }
   expect(await readTokenStdin(input('test-token\r\n'))).toBe('test-token');
-  for (const value of ['', 'one\ntwo\n', 'x'.repeat(4097)]) {
+  async function* split() { yield Buffer.from([0xc3]); yield Buffer.from([0xa9, 10]); }
+  expect(await readTokenStdin(split())).toBe('é');
+  const long = 'x'.repeat(65536);
+  expect(await readTokenStdin(input(long + '\r\n'))).toBe(long);
+  for (const value of ['', 'one\ntwo\n', long + 'x', long + '\r\nextra']) {
     await expect(readTokenStdin(input(value))).rejects.toMatchObject({code: 'INVALID_CREDENTIAL'});
   }
   const fetcher = spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network'));
   await writeFile(path, JSON.stringify({schemaVersion: 1, profiles: {work: {baseUrl: site, auth: 'bearer', flavor: 'datacenter'}}}));
-  const result = await initProfile({'no-verify': true}, env, target, () => ({username: '', token: 'test-token'}), true);
+  await expect(initProfile({}, env, target, () => ({username: '', token: long + 'x'}), true))
+    .rejects.toMatchObject({code: 'INVALID_CREDENTIAL'});
+  const result = await initProfile({'no-verify': true}, env, target, () => ({username: '', token: long}), true);
   expect(result.verified).toBe(false);
   expect(fetcher).not.toHaveBeenCalled();
-  expect([...entries.values()]).toEqual(['test-token']);
+  expect([...entries.values()]).toEqual([long]);
 });
 
 test('switching stores pins existing managed credentials and migrates only managed profiles', async () => {
